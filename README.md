@@ -5,8 +5,8 @@ To help with development, please visit the official [development thread](https:/
 
 ---
 
-[![Codacy Badge](https://api.codacy.com/project/badge/Grade/5bf7df627e734711a3e00059ec0ccc68)](https://app.codacy.com/gh/ParadoxGameConverters/CK2ToEU4?utm_source=github.com&utm_medium=referral&utm_content=ParadoxGameConverters/CK2ToEU4&utm_campaign=Badge_Grade_Dashboard)
-[![Build status](https://ci.appveyor.com/api/projects/status/ugrq6ci7i7cuy2cl/branch/master?svg=true)](https://ci.appveyor.com/project/Idhrendur/ck2toeu4/branch/master)
+[![Codacy Badge](https://app.codacy.com/project/badge/Grade/adadd781dea64ff7ba1f391e4f0aec61)](https://app.codacy.com/gh/ParadoxGameConverters/CK2ToEU4/dashboard)
+[![Build status](https://github.com/ParadoxGameConverters/CK2ToEU4/actions/workflows/windows_build_test_and_push.yml/badge.svg)](https://github.com/ParadoxGameConverters/CK2ToEU4/actions/workflows/windows_build_test_and_push.yml)
 
 ---
 
