@@ -761,7 +761,8 @@ void CK2::World::verifySave(const std::filesystem::path& saveGamePath)
 
 bool CK2::World::uncompressSave(const std::filesystem::path& saveGamePath)
 {
-	zip_t* zip = zip_open(saveGamePath.string().c_str(), 0, 'r');
+	const auto& u8SavePath = saveGamePath.u8string(); // zip takes UTF-8 paths.
+	zip_t* zip = zip_open(std::string(u8SavePath.begin(), u8SavePath.end()).c_str(), 0, 'r');
 	const auto n = zip_entries_total(zip);
 	for (auto i = 0; i < n; ++i)
 	{
@@ -1258,31 +1259,51 @@ void CK2::World::createReformedFeatures()
 		 "religion_feature_bon",
 		 "religion_feature_hellenic"};
 
-	if (!reformationList.empty())
-	{
-		wereNoReformations = false;
-	}
-
 	// All Reformed Religions
 	for (const auto& reformation: reformationList)
 	{
+		// Reformed religion names from flags need not match our pagan_religions.txt, and modded saves may lack them. Skip those.
+		const auto& religionEntry = reformedReligionMapper.getReligionEntries().find(reformation);
+		if (religionEntry == reformedReligionMapper.getReligionEntries().end())
+		{
+			Log(LogLevel::Warning) << "Reformed religion " << reformation << " has no definition in pagan_religions.txt, skipping.";
+			continue;
+		}
+		const auto& saveReligion = religions.getReformedReligion().find(reformation);
+		if (saveReligion == religions.getReformedReligion().end())
+		{
+			Log(LogLevel::Warning) << "Reformed religion " << reformation << " is not present in the save, skipping.";
+			continue;
+		}
+
 		mappers::ReformedReligionMapping tempReligion;
 
 		tempReligion.setName(reformation);
-		tempReligion.setIconNumber(reformedReligionMapper.getReligionEntries().find(reformation)->second.getIconNumber());
-		tempReligion.setColor(reformedReligionMapper.getReligionEntries().find(reformation)->second.getColor());
-		for (auto tempReform: religions.getReformedReligion().find(reformation)->second)
+		tempReligion.setIconNumber(religionEntry->second.getIconNumber());
+		tempReligion.setColor(religionEntry->second.getColor());
+		for (const auto& tempReform: saveReligion->second)
 		{
-			tempReligion.addCountryModifiers(reformedReligionMapper.getReligionEntries().find(tempReform)->second.getCountryModifiers());
-			tempReligion.addProvinceModifiers(reformedReligionMapper.getReligionEntries().find(tempReform)->second.getProvinceModifiers());
-			tempReligion.addSecondary(reformedReligionMapper.getReligionEntries().find(tempReform)->second.getSecondary());
+			const auto& reformEntry = reformedReligionMapper.getReligionEntries().find(tempReform);
+			if (reformEntry == reformedReligionMapper.getReligionEntries().end())
+			{
+				Log(LogLevel::Warning) << "Religion feature " << tempReform << " of " << reformation
+											  << " has no definition in reformed_religions_mappings.txt, ignoring.";
+				continue;
+			}
+			tempReligion.addCountryModifiers(reformEntry->second.getCountryModifiers());
+			tempReligion.addProvinceModifiers(reformEntry->second.getProvinceModifiers());
+			tempReligion.addSecondary(reformEntry->second.getSecondary());
 			if (unique.count(tempReform) || tempReligion.getUniqueMechanics().length() == 0) // Ensures that unique Mechanics get in
-				tempReligion.setUniqueMechanics(reformedReligionMapper.getReligionEntries().find(tempReform)->second.getUniqueMechanics());
-			tempReligion.addNonUniqueMechanics(reformedReligionMapper.getReligionEntries().find(tempReform)->second.getNonUniqueMechanics());
+				tempReligion.setUniqueMechanics(reformEntry->second.getUniqueMechanics());
+			tempReligion.addNonUniqueMechanics(reformEntry->second.getNonUniqueMechanics());
 		}
-		tempReligion.setHereticStrings(reformedReligionMapper.getReligionEntries().find(reformation)->second.getHereticStrings());
+		tempReligion.setHereticStrings(religionEntry->second.getHereticStrings());
 
 		religionReforms.push_back(tempReligion);
+	}
+	if (!religionReforms.empty())
+	{
+		wereNoReformations = false;
 	}
 
 	// And now for all the unreformed religions

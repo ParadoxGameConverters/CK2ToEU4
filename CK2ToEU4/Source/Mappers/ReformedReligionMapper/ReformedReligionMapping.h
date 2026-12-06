@@ -14,29 +14,29 @@ class ReformedReligionMapping: commonItems::parser
 	ReformedReligionMapping() = default;
 	ReformedReligionMapping(std::istream& theStream);
 
-	[[nodiscard]] const auto& getName() { return name; }
+	[[nodiscard]] const auto& getName() const { return name; }
 	void setName(std::string mod) { name = mod; }
-	[[nodiscard]] short getIconNumber() { return iconNumber; }
+	[[nodiscard]] short getIconNumber() const { return iconNumber; }
 	void setIconNumber(int mod) { iconNumber = mod; }
-	[[nodiscard]] std::optional<commonItems::Color> getColor() { return color; }
+	[[nodiscard]] std::optional<commonItems::Color> getColor() const { return color; }
 	void setColor(std::optional<commonItems::Color> mod) { color = mod; }
 
-	[[nodiscard]] const auto& getCountryModifiers() { return countryModifiers; }
+	[[nodiscard]] const auto& getCountryModifiers() const { return countryModifiers; }
 	void setCountryModifiers(std::string mod) { countryModifiers = mod; }
 	void addCountryModifiers(std::string mod);
-	[[nodiscard]] const auto& getProvinceModifiers() { return provinceModifiers; }
+	[[nodiscard]] const auto& getProvinceModifiers() const { return provinceModifiers; }
 	void setProvinceModifiers(std::string mod) { provinceModifiers = mod; }
 	void addProvinceModifiers(std::string mod);
-	[[nodiscard]] const auto& getSecondary() { return secondary; }
+	[[nodiscard]] const auto& getSecondary() const { return secondary; }
 	void setSecondary(std::string mod) { secondary = mod; }
 	void addSecondary(std::string mod);
-	[[nodiscard]] const auto& getUniqueMechanics() { return uniqueMechanics; }
+	[[nodiscard]] const auto& getUniqueMechanics() const { return uniqueMechanics; }
 	void setUniqueMechanics(std::string mod) { uniqueMechanics = mod; }
-	[[nodiscard]] const auto& getNonUniqueMechanics() { return nonUniqueMechanics; }
+	[[nodiscard]] const auto& getNonUniqueMechanics() const { return nonUniqueMechanics; }
 	void setNonUniqueMechanics(std::string mod) { nonUniqueMechanics = mod; }
 	void addNonUniqueMechanics(std::string mod);
 
-	[[nodiscard]] const auto& getHereticStrings() { return hereticStrings; }
+	[[nodiscard]] const auto& getHereticStrings() const { return hereticStrings; }
 	void setHereticStrings(std::string mod) { hereticStrings = mod; }
 
   private:
