@@ -761,7 +761,8 @@ void CK2::World::verifySave(const std::filesystem::path& saveGamePath)
 
 bool CK2::World::uncompressSave(const std::filesystem::path& saveGamePath)
 {
-	zip_t* zip = zip_open(saveGamePath.string().c_str(), 0, 'r');
+	const auto& u8SavePath = saveGamePath.u8string(); // zip takes UTF-8 paths.
+	zip_t* zip = zip_open(std::string(u8SavePath.begin(), u8SavePath.end()).c_str(), 0, 'r');
 	const auto n = zip_entries_total(zip);
 	for (auto i = 0; i < n; ++i)
 	{

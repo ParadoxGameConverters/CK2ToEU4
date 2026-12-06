@@ -33,28 +33,28 @@ void Configuration::registerKeys()
 {
 	registerKeyword("SaveGame", [this](const std::string& unused, std::istream& theStream) {
 		const commonItems::singleString path(theStream);
-		SaveGamePath = path.getString();
-		Log(LogLevel::Info) << "Save Game set to: " << SaveGamePath.string();
+		SaveGamePath = std::filesystem::u8path(path.getString());
+		Log(LogLevel::Info) << "Save Game set to: " << path.getString();
 	});
 	registerKeyword("CK2directory", [this](const std::string& unused, std::istream& theStream) {
 		const commonItems::singleString path(theStream);
-		CK2Path = path.getString();
-		Log(LogLevel::Info) << "CK2directory set to: " << CK2Path.string();
+		CK2Path = std::filesystem::u8path(path.getString());
+		Log(LogLevel::Info) << "CK2directory set to: " << path.getString();
 	});
 	registerKeyword("CK2DocDirectory", [this](const std::string& unused, std::istream& theStream) {
 		const commonItems::singleString path(theStream);
-		CK2DocsPath = path.getString();
-		Log(LogLevel::Info) << "CK2DocDirectory set to: " << CK2DocsPath.string();
+		CK2DocsPath = std::filesystem::u8path(path.getString());
+		Log(LogLevel::Info) << "CK2DocDirectory set to: " << path.getString();
 	});
 	registerKeyword("EU4directory", [this](const std::string& unused, std::istream& theStream) {
 		const commonItems::singleString path(theStream);
-		EU4Path = path.getString();
-		Log(LogLevel::Info) << "EU4directory set to: " << EU4Path.string();
+		EU4Path = std::filesystem::u8path(path.getString());
+		Log(LogLevel::Info) << "EU4directory set to: " << path.getString();
 	});
 	registerKeyword("output_name", [this](const std::string& unused, std::istream& theStream) {
 		const commonItems::singleString nameStr(theStream);
-		outputName = nameStr.getString();
-		Log(LogLevel::Info) << "Output name set to: " << outputName.string();
+		outputName = std::filesystem::u8path(nameStr.getString());
+		Log(LogLevel::Info) << "Output name set to: " << nameStr.getString();
 	});
 	registerKeyword("start_date", [this](const std::string& unused, std::istream& theStream) {
 		const commonItems::singleString startDateString(theStream);
@@ -113,7 +113,7 @@ void Configuration::registerKeys()
 	});
 	registerKeyword("selectedMods", [this](const std::string& unused, std::istream& theStream) {
 		for (const auto& path: commonItems::getStrings(theStream))
-			mods.emplace_back(Mod("", path));
+			mods.emplace_back(Mod("", std::filesystem::u8path(path)));
 		Log(LogLevel::Info) << mods.size() << " mods selected by configuration. Deselected mods will be ignored.";
 	});
 	registerRegex(commonItems::catchallRegex, commonItems::ignoreItem);
@@ -146,11 +146,13 @@ void Configuration::setOutputName()
 	std::string outputNameString;
 	if (outputName.empty())
 	{
-		outputNameString = SaveGamePath.filename().stem().string();
+		const auto& u8Name = SaveGamePath.filename().stem().u8string();
+		outputNameString = std::string(u8Name.begin(), u8Name.end());
 	}
 	else
 	{
-		outputNameString = outputName.string();
+		const auto& u8Name = outputName.u8string();
+		outputNameString = std::string(u8Name.begin(), u8Name.end());
 	}
 	outputNameString = replaceCharacter(outputNameString, '-');
 	outputNameString = replaceCharacter(outputNameString, ' ');

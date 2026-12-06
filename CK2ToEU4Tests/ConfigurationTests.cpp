@@ -71,6 +71,15 @@ TEST(CK2ToEU4_ConfigurationTests, SaveGamePathCanBeSet)
 	EXPECT_EQ(testConfiguration.getSaveGamePath(), "C:\\CK2Path\\save games\\autosave.ck2");
 }
 
+TEST(CK2ToEU4_ConfigurationTests, SaveGamePathWithCyrillicIsReadAsUTF8)
+{
+	std::stringstream input;
+	input << "SaveGame = \"C:\\Users\\\xD0\xA4\xD1\x91\xD0\xB4\xD0\xBE\xD1\x80\\save games\\test.ck2\""; // Фёдор
+	const Configuration testConfiguration(input);
+
+	EXPECT_EQ(testConfiguration.getSaveGamePath(), std::filesystem::path(u8"C:\\Users\\\u0424\u0451\u0434\u043E\u0440\\save games\\test.ck2"));
+}
+
 TEST(CK2ToEU4_ConfigurationTests, OutputNameDefaultsToSaveGameWithNoOutputName)
 {
 	std::stringstream input;
