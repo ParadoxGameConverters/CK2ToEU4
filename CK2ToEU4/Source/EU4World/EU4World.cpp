@@ -1687,6 +1687,11 @@ void EU4::World::importCK2Provinces(const CK2::World& sourceWorld)
 	Log(LogLevel::Info) << "-> Importing CK2 Provinces";
 
 	auto counter = 0;
+	// Wonders and monuments go into the first eu4 province initialized from a ck2 province. To get them into the first eu4 province
+	// in the mapping (where the capital goes too) and not into the one with the lowest ID, we initialize such primary provinces first.
+	std::vector<std::pair<std::shared_ptr<Province>, std::shared_ptr<CK2::Province>>> primaryProvinces;
+	std::vector<std::pair<std::shared_ptr<Province>, std::shared_ptr<CK2::Province>>> secondaryProvinces;
+
 	// CK2 provinces map to a subset of eu4 provinces. We'll only rewrite those we are responsible for.
 	for (const auto& province: provinces)
 	{
@@ -1703,12 +1708,25 @@ void EU4::World::importCK2Provinces(const CK2::World& sourceWorld)
 		if (sourceProvince->first == -1)
 		{
 			province.second->sterilize(); // sterilizing wastelands
+			counter++;
+			continue;
 		}
+		const auto& eu4Provinces = provinceMapper->getEU4ProvinceNumbers(sourceProvince->first);
+		if (!eu4Provinces.empty() && eu4Provinces.front() == province.first)
+			primaryProvinces.emplace_back(std::pair(province.second, sourceProvince->second));
 		else
-		{
-			province.second->initializeFromCK2(sourceProvince->second, cultureMapper, religionMapper);
-		}
-		// And finally, initialize it.
+			secondaryProvinces.emplace_back(std::pair(province.second, sourceProvince->second));
+	}
+
+	// And finally, initialize them.
+	for (const auto& [province, sourceProvince]: primaryProvinces)
+	{
+		province->initializeFromCK2(sourceProvince, cultureMapper, religionMapper);
+		counter++;
+	}
+	for (const auto& [province, sourceProvince]: secondaryProvinces)
+	{
+		province->initializeFromCK2(sourceProvince, cultureMapper, religionMapper);
 		counter++;
 	}
 	Log(LogLevel::Info) << ">> " << sourceWorld.getProvinces().size() << " CK2 provinces imported into " << counter << " EU4 provinces.";
