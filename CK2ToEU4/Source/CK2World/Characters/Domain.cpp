@@ -18,16 +18,16 @@ void CK2::Domain::registerKeys()
 		capital = std::pair(capitalStr.getString(), nullptr);
 	});
 	registerKeyword("primary", [this](const std::string& unused, std::istream& theStream) {
-		const auto primTitleStr = commonItems::stringOfItem(theStream).getString();
-		std::stringstream tempStream(primTitleStr);
-		if (primTitleStr.find('{') != std::string::npos)
+		const commonItems::stringOfItem primTitleItem(theStream);
+		if (!primTitleItem.foundScalar())
 		{
+			std::stringstream tempStream(primTitleItem.getString());
 			auto newPrimTitle = std::make_shared<Liege>(tempStream);
 			primaryTitle = std::pair(newPrimTitle->getTitle().first, newPrimTitle);
 		}
 		else
 		{
-			auto newPrimTitle = std::make_shared<Liege>(commonItems::singleString(tempStream).getString());
+			auto newPrimTitle = std::make_shared<Liege>(*primTitleItem.getScalar());
 			primaryTitle = std::pair(newPrimTitle->getTitle().first, newPrimTitle);
 		}
 	});
