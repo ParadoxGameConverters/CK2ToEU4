@@ -54,46 +54,46 @@ void CK2::Title::registerKeys()
 	});
 	registerKeyword("base_title", [this](const std::string& unused, std::istream& theStream) {
 		// This can either be a single string or a Liege object.
-		const auto baseStr = commonItems::stringOfItem(theStream).getString();
-		std::stringstream tempStream(baseStr);
-		if (baseStr.find("{") != std::string::npos)
+		const commonItems::stringOfItem baseItem(theStream);
+		if (!baseItem.foundScalar())
 		{
+			std::stringstream tempStream(baseItem.getString());
 			auto newBaseTitle = std::make_shared<Liege>(tempStream);
 			baseTitle = std::pair(newBaseTitle->getTitle().first, newBaseTitle);
 		}
 		else
 		{
-			auto newBaseTitle = std::make_shared<Liege>(commonItems::singleString(tempStream).getString());
+			auto newBaseTitle = std::make_shared<Liege>(*baseItem.getScalar());
 			baseTitle = std::pair(newBaseTitle->getTitle().first, newBaseTitle);
 		}
 	});
 	registerKeyword("liege", [this](const std::string& unused, std::istream& theStream) {
 		// This can either be a single string or a Liege object.
-		const auto liegeStr = commonItems::stringOfItem(theStream).getString();
-		std::stringstream tempStream(liegeStr);
-		if (liegeStr.find("{") != std::string::npos)
+		const commonItems::stringOfItem liegeItem(theStream);
+		if (!liegeItem.foundScalar())
 		{
+			std::stringstream tempStream(liegeItem.getString());
 			auto newLiege = std::make_shared<Liege>(tempStream);
 			liege = std::pair(newLiege->getTitle().first, newLiege);
 		}
 		else
 		{
-			auto newLiege = std::make_shared<Liege>(commonItems::singleString(tempStream).getString());
+			auto newLiege = std::make_shared<Liege>(*liegeItem.getScalar());
 			liege = std::pair(newLiege->getTitle().first, newLiege);
 		}
 	});
 	registerKeyword("de_jure_liege", [this](const std::string& unused, std::istream& theStream) {
 		// This can again either be a single string or a Liege object.
-		const auto djLiegeStr = commonItems::stringOfItem(theStream).getString();
-		std::stringstream tempStream(djLiegeStr);
-		if (djLiegeStr.find("{") != std::string::npos)
+		const commonItems::stringOfItem djLiegeItem(theStream);
+		if (!djLiegeItem.foundScalar())
 		{
+			std::stringstream tempStream(djLiegeItem.getString());
 			auto newdjLiege = std::make_shared<Liege>(tempStream);
 			deJureLiege = std::pair(newdjLiege->getTitle().first, newdjLiege);
 		}
 		else
 		{
-			auto newdjLiege = std::make_shared<Liege>(commonItems::singleString(tempStream).getString());
+			auto newdjLiege = std::make_shared<Liege>(*djLiegeItem.getScalar());
 			deJureLiege = std::pair(newdjLiege->getTitle().first, newdjLiege);
 		}
 	});
