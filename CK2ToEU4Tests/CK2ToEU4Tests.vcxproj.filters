@@ -2,6 +2,21 @@
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
     <ClCompile Include="ConfigurationTests.cpp" />
+    <ClCompile Include="MapperTests\WonderTypesMapper\WonderTypesMapperTests.cpp">
+      <Filter>MapperTests\WonderTypesMapperTests</Filter>
+    </ClCompile>
+    <ClCompile Include="MapperTests\DynasticNamesMapper\DynasticNamesMapperTests.cpp">
+      <Filter>MapperTests\DynasticNamesMapperTests</Filter>
+    </ClCompile>
+    <ClCompile Include="MapperTests\GroupScraper\GroupScraperTests.cpp">
+      <Filter>MapperTests\GroupScraperTests</Filter>
+    </ClCompile>
+    <ClCompile Include="MapperTests\ReformMapper\ReformMappingTests.cpp">
+      <Filter>MapperTests\ReformMapperTests</Filter>
+    </ClCompile>
+    <ClCompile Include="MapperTests\ReformMapper\ReformMapperTests.cpp">
+      <Filter>MapperTests\ReformMapperTests</Filter>
+    </ClCompile>
     <ClCompile Include="CK2WorldTests\Provinces\BaronyTests.cpp">
       <Filter>CK2WorldTests\Provinces</Filter>
     </ClCompile>
@@ -172,6 +187,18 @@
     <ClCompile Include="..\commonItems\external\googletest\googletest\src\gtest_main.cc" />
   </ItemGroup>
   <ItemGroup>
+    <Filter Include="MapperTests\WonderTypesMapperTests">
+      <UniqueIdentifier>{885672de-8415-41c1-b2d0-21d06e9f9090}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="MapperTests\DynasticNamesMapperTests">
+      <UniqueIdentifier>{47e54c00-4bc0-4e14-94fe-df58d207139d}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="MapperTests\GroupScraperTests">
+      <UniqueIdentifier>{23cfc960-04fb-49ae-bde4-670ea9ae4e58}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="MapperTests\ReformMapperTests">
+      <UniqueIdentifier>{30aec7e0-9fcf-4672-965a-c235ca4a44d0}</UniqueIdentifier>
+    </Filter>
     <Filter Include="EU4WorldTests">
       <UniqueIdentifier>{69d5d957-cedc-4e54-ac00-35b57710b4a9}</UniqueIdentifier>
     </Filter>

@@ -5,8 +5,11 @@
 #include "../../CK2World/Titles/Title.h"
 #include "../../Mappers/ColorScraper/ColorScraper.h"
 #include "../../Mappers/CultureMapper/CultureMapper.h"
+#include "../../Mappers/DynasticNamesMapper/DynasticNamesMapper.h"
 #include "../../Mappers/GovernmentsMapper/GovernmentsMapper.h"
+#include "../../Mappers/GroupScraper/GroupScraper.h"
 #include "../../Mappers/ProvinceMapper/ProvinceMapper.h"
+#include "../../Mappers/ReformMapper/ReformMapper.h"
 #include "../../Mappers/RegionMapper/RegionMapper.h"
 #include "../../Mappers/ReligionMapper/ReligionMapper.h"
 #include "../../Mappers/RulerPersonalitiesMapper/RulerPersonalitiesMapper.h"
@@ -14,6 +17,7 @@
 #include "CommonFunctions.h"
 #include "Log.h"
 #include <cmath>
+#include <ranges>
 
 EU4::Country::Country(std::string theTag, const std::filesystem::path& filePath): tag(std::move(theTag)), commonCountryFile(filePath.filename())
 {
@@ -40,6 +44,7 @@ void EU4::Country::initializeFromTitle(std::string theTag,
 	 const mappers::ProvinceMapper& provinceMapper,
 	 const mappers::ColorScraper& colorScraper,
 	 const mappers::LocalizationMapper& localizationMapper,
+	 const mappers::DynasticNamesMapper& dynasticNamesMapper,
 	 const mappers::RulerPersonalitiesMapper& rulerPersonalitiesMapper,
 	 Configuration::STARTDATE startDateOption,
 	 date theConversionDate)
@@ -60,11 +65,26 @@ void EU4::Country::initializeFromTitle(std::string theTag,
 	if (actualHolder->getDynasty().first)
 		details.dynastyID = actualHolder->getDynasty().first;
 
-	// --------------- History section
+	initializeGovernment(governmentsMapper);
+	initializeFaithAndCulture(religionMapper, cultureMapper, provinceMapper);
+	resetHistoryDetails();
+	initializeCommons(cultureMapper, colorScraper);
+	initializeMonarchNames();
+	initializeMisc();
+
+	setNameLocalization(localizationMapper, dynasticNamesMapper);
+	if (setAdjectiveLocalization(localizationMapper, dynasticNamesMapper))
+		setIdeaLocalizations();
+
+	initializeRulers(religionMapper, cultureMapper, rulerPersonalitiesMapper, startDateOption, theConversionDate);
+}
+
+void EU4::Country::initializeGovernment(const mappers::GovernmentsMapper& governmentsMapper)
+{
+	const auto& actualHolder = title.second->getHolder().second;
 	details.government.clear();
 	details.reforms.clear();
-	const auto& newGovernment = governmentsMapper.matchGovernment(actualHolder->getGovernment(), title.first);
-	if (newGovernment)
+	if (const auto& newGovernment = governmentsMapper.matchGovernment(actualHolder->getGovernment(), title.first); newGovernment)
 	{
 		details.government = newGovernment->first;
 		if (!newGovernment->second.empty())
@@ -75,82 +95,67 @@ void EU4::Country::initializeFromTitle(std::string theTag,
 		Log(LogLevel::Warning) << "No government match for " << actualHolder->getGovernment() << " for title: " << title.first << ", defaulting to monarchy.";
 		details.government = "monarchy";
 	}
-	if (title.first.find("e_") == 0)
+	// Reforms from reform_map.txt are set later, once all other aspects of a country are in place.
+
+	if (title.first.starts_with("e_"))
 		details.governmentRank = 3;
-	else if (title.first.find("k_") == 0)
+	else if (title.first.starts_with("k_"))
 		details.governmentRank = 2;
 	else
 		details.governmentRank = 1;
-	// Reforms will be set later to ensure that all other aspects of a country have been correctly set first
-	// do we have a religion?
-	std::string baseReligion;
-	if (!actualHolder->getReligion().empty())
-		baseReligion = actualHolder->getReligion();
-	else
-		baseReligion = actualHolder->getCapitalProvince().second->getReligion();
-	const auto& religionMatch = religionMapper.getEu4ReligionForCk2Religion(baseReligion);
-	if (religionMatch)
-		details.religion = *religionMatch;
-	else
-	{
-		// We failed to get a religion. This is not an issue. We'll set it later from the majority of owned provinces.
-		details.religion.clear();
-	}
-	// Change capitals for anyone not aztec.
+}
+
+void EU4::Country::initializeFaithAndCulture(const mappers::ReligionMapper& religionMapper,
+	 const mappers::CultureMapper& cultureMapper,
+	 const mappers::ProvinceMapper& provinceMapper)
+{
+	const auto& actualHolder = title.second->getHolder().second;
+	const auto& capitalProvince = actualHolder->getCapitalProvince();
+
+	// Rulers without a religion or culture take the one of their capital.
+	auto baseReligion = actualHolder->getReligion();
+	if (baseReligion.empty() && capitalProvince.second)
+		baseReligion = capitalProvince.second->getReligion();
+	// If we fail we'll set it later from the majority of owned provinces.
+	details.religion = religionMapper.getEu4ReligionForCk2Religion(baseReligion).value_or("");
+
+	// Change capitals for anyone not aztec. A missing capital was warned about earlier.
 	if (tag != "AZT")
 	{
-		const auto& capitalMatch = provinceMapper.getEU4ProvinceNumbers(actualHolder->getCapitalProvince().first);
-		if (!capitalMatch.empty())
-			details.capital = *capitalMatch.begin();
-		else
-			details.capital = 0; // We will see warning about this earlier, no need for more spam.
+		const auto& capitalMatch = provinceMapper.getEU4ProvinceNumbers(capitalProvince.first);
+		details.capital = capitalMatch.empty() ? 0 : *capitalMatch.begin();
 	}
-	// do we have a culture? Pope is special as always.
+
+	// Pope is special as always: he takes the culture of his capital.
 	std::string baseCulture;
-	if (title.second->isThePope() || title.second->isTheFraticelliPope())
-		baseCulture = actualHolder->getCapitalProvince().second->getCulture();
-	else if (!actualHolder->getCulture().empty())
+	const auto isPope = title.second->isThePope() || title.second->isTheFraticelliPope();
+	if (!isPope)
 		baseCulture = actualHolder->getCulture();
-	else
-		baseCulture = actualHolder->getCapitalProvince().second->getCulture();
-	const auto& cultureMatch = cultureMapper.cultureMatch(baseCulture, details.religion, details.capital, tag);
-	if (cultureMatch)
-		details.primaryCulture = *cultureMatch;
-	else
-	{
-		// We failed to get a primaryCulture. This is not an issue. We'll set it later from the majority of owned provinces.
-		details.primaryCulture.clear();
-	}
+	if (baseCulture.empty() && capitalProvince.second)
+		baseCulture = capitalProvince.second->getCulture();
+	// If we fail we'll set it, and the tech group, later from the majority of owned provinces.
+	details.primaryCulture = cultureMapper.cultureMatch(baseCulture, details.religion, details.capital, tag).value_or("");
 	if (!details.primaryCulture.empty())
-	{
-		const auto& techMatch = cultureMapper.getTechGroup(details.primaryCulture);
-		if (techMatch)
+		if (const auto& techMatch = cultureMapper.getTechGroup(details.primaryCulture); techMatch)
 			details.technologyGroup = *techMatch;
-	} // We will set it later if primaryCulture is unavailable at this stage.
-	if (title.first.find("c_") == 0)
-		details.fixedCapital = true;
-	else
-		details.fixedCapital = false;
-	if (details.reforms.count("merchants_reform"))
-		details.mercantilism = 25; // simulates merchant power of merchant republics.
-	else
-		details.mercantilism = 0;
-	// Unit type should automatically match tech group. If not we'll add logic for it here.
+}
+
+void EU4::Country::resetHistoryDetails()
+{
+	details.fixedCapital = title.first.starts_with("c_");
+	// simulates merchant power of merchant republics.
+	details.mercantilism = details.reforms.contains("merchants_reform") ? 25 : 0;
+	details.armyProfessionalism = details.reforms.contains("monastic_order_reform") ? 0.05 : 0;
+
+	// Unit type should automatically match tech group. religious_school can be picked by player at leisure, ditto for cults.
 	details.unitType.clear();
-	// religious_school can be picked by player at leisure.
 	details.religiousSchool.clear();
-	// ditto for cults
 	details.cults.clear();
 	// We fill accepted cultures later, manually, once we can do a provincial census
 	details.acceptedCultures.clear();
-	if (details.reforms.count("monastic_order_reform"))
-		details.armyProfessionalism = 0.05;
-	else
-		details.armyProfessionalism = 0;
-	// We don't do historical rivalries or friendships at this stage.
+	// We don't do historical rivalries, friendships or national focus at this stage.
 	details.historicalRivals.clear();
 	details.historicalFriends.clear();
-	// We don't do national focus at this stage.
 	details.nationalFocus.clear();
 	// Piety is related to religious_school, which we don't set.
 	details.piety = 0;
@@ -164,388 +169,238 @@ void EU4::Country::initializeFromTitle(std::string theTag,
 	details.secondaryReligion.clear();
 	details.harmonizedReligions.clear();
 	details.historicalScore = 0; // Not sure about this.
+}
 
-	// --------------  Common section
+void EU4::Country::initializeCommons(const mappers::CultureMapper& cultureMapper, const mappers::ColorScraper& colorScraper)
+{
+	// We will set gfx later if primaryCulture is unavailable at this stage.
 	if (!details.primaryCulture.empty())
 	{
-		const auto& gfxmatch = cultureMapper.getGFX(details.primaryCulture);
-		if (gfxmatch)
-			details.graphicalCulture = *gfxmatch;
+		if (const auto& gfxMatch = cultureMapper.getGFX(details.primaryCulture); gfxMatch)
+			details.graphicalCulture = *gfxMatch;
 		else
 		{
 			Log(LogLevel::Warning) << tag << ": No gfx match for: " << details.primaryCulture << "! Substituting westerngfx!";
 			details.graphicalCulture = "westerngfx";
 		}
-	} // We will set it later if primaryCulture is unavailable at this stage.
+	}
+
 	if (!details.color)
 	{
 		if (title.second->getColor())
 			details.color = title.second->getColor();
+		else if (const auto& colorMatch = colorScraper.getColorForTitle(title.first); colorMatch)
+			details.color = *colorMatch;
 		else
-		{
-			const auto& colorMatch = colorScraper.getColorForTitle(title.first);
-			if (colorMatch)
-				details.color = *colorMatch;
-			else
-				Log(LogLevel::Warning) << tag << ": No color defined for title " << title.first << "!";
-		}
+			Log(LogLevel::Warning) << tag << ": No color defined for title " << title.first << "!";
 	}
-	// If we imported some revolutionary colors we'll keep them, otherwise we're ignoring this.
-	// If we imported historical idea groups, keeping them, otherwise blank.
-	details.randomChance = false; // random chance related to RNW, wo it has no effect here.
 
-	// If we imported historical units, keeping them, otherwise blank.
+	// If we imported revolutionary colors, historical idea groups or units, leader, ship, army or fleet names, preferred_religion,
+	// colonial_parent, special_unit_culture, all_your_core_are_belong_to_us or right_to_bear_arms we keep them, otherwise they stay blank.
+	details.randomChance = false; // random chance related to RNW, so it has no effect here.
+}
 
+void EU4::Country::initializeMonarchNames()
+{
+	// Previous holders' names are used, women's are never picked at random. Courtiers' names are possible but unlikely.
 	details.monarchNames.clear();
-	if (!title.second->getPreviousHolders().empty())
+	for (const auto& previousHolder: title.second->getPreviousHolders() | std::views::values)
 	{
-		for (const auto& previousHolder: title.second->getPreviousHolders())
-		{
-			const auto& blockItr = details.monarchNames.find(previousHolder.second->getName());
-			if (blockItr != details.monarchNames.end())
-				blockItr->second.first++;
-			else
-			{
-				auto female = previousHolder.second->isFemale();
-				auto chance = 10;
-				if (female)
-					chance = -1;
-				std::pair<int, int> newBlock = std::pair(1, chance);
-				details.monarchNames.insert(std::pair(previousHolder.second->getName(), newBlock));
-			}
-		}
+		if (const auto& blockItr = details.monarchNames.find(previousHolder->getName()); blockItr != details.monarchNames.end())
+			++blockItr->second.first;
+		else
+			details.monarchNames.emplace(previousHolder->getName(), std::pair(1, previousHolder->isFemale() ? -1 : 10));
 	}
-	if (!title.second->getHolder().second->getCourtierNames().empty())
-	{
-		for (const auto& courtier: title.second->getHolder().second->getCourtierNames())
-		{
-			const auto& blockItr = details.monarchNames.find(courtier.first);
-			if (blockItr == details.monarchNames.end())
-			{
-				auto female = !courtier.second;
-				auto chance = 0;
-				if (female)
-					chance = -1;
-				std::pair<int, int> newBlock = std::pair(0, chance);
-				details.monarchNames.insert(std::pair(courtier.first, newBlock));
-			}
-		}
-	}
+	for (const auto& [name, male]: title.second->getHolder().second->getCourtierNames())
+		details.monarchNames.emplace(name, std::pair(0, male ? 0 : -1));
+}
 
-	// If we imported leader_names, keeping them, otherwise blank.
-	// If we imported ship_names, keeping them, otherwise blank.
-	// If we imported army_names, keeping them, otherwise blank.
-	// If we imported fleet_names, keeping them, otherwise blank.
-	// If we imported preferred_religion, keeping it, otherwise blank.
-	// If we imported colonial_parent, keeping it, otherwise blank.
-	// If we imported special_unit_culture, keeping it, otherwise blank.
-	// If we imported all_your_core_are_belong_to_us, keeping it, otherwise blank.
-	// If we imported right_to_bear_arms, keeping it, otherwise blank.
-
-	// --------------  Misc
-
+void EU4::Country::initializeMisc()
+{
+	const auto& actualHolder = title.second->getHolder().second;
 	if (actualHolder->getWealth() > 0)
 		details.addTreasury = lround(7 * log2(actualHolder->getWealth()));
-	if (actualHolder->getPrestige() > 0)
+	// log2 needs prestige above 100; below that the formula is at its floor of -100 anyway.
+	if (actualHolder->getPrestige() > 101)
 		details.addPrestige = -50 + std::max(-50, static_cast<int>(lround(15 * log2(actualHolder->getPrestige() - 100) - 50)));
+	else if (actualHolder->getPrestige() > 0)
+		details.addPrestige = -100;
 	if (actualHolder->hasLoan())
 		details.loan = true;
 	if (actualHolder->hasTrait("excommunicated"))
 		details.excommunicated = true;
+}
 
-	// ------------------ Country Name Locs
+namespace
+{
+mappers::LocBlock locBlockFromText(const std::string& text)
+{
+	mappers::LocBlock block;
+	block.english = text;
+	block.spanish = text;
+	block.french = text;
+	block.german = text;
+	return block;
+}
 
+std::optional<mappers::LocBlock> findLocBlock(const mappers::LocalizationMapper& localizationMapper, const std::vector<std::string>& keys)
+{
+	for (const auto& key: keys)
+		if (!key.empty())
+			if (const auto& match = localizationMapper.getLocBlockForKey(key); match)
+				return *match;
+	return std::nullopt;
+}
+} // namespace
+
+std::string EU4::Country::getHolderDynastyName() const
+{
+	const auto& dynasty = title.second->getHolder().second->getDynasty();
+	if (!dynasty.first || !dynasty.second)
+		return {};
+	return dynasty.second->getName();
+}
+
+bool EU4::Country::setNameLocalization(const mappers::LocalizationMapper& localizationMapper, const mappers::DynasticNamesMapper& dynasticNamesMapper)
+{
 	auto nameSet = false;
 
-	// Pope is special, as always.
+	// Pope is special, as always. We'll use vanilla PAP locs.
 	if (title.second->isThePope() && tag == "PAP")
-		nameSet = true; // We'll use vanilla PAP locs.
+		nameSet = true;
 	else if (title.second->isTheFraticelliPope())
-	{
-		auto nameLocalizationMatch = localizationMapper.getLocBlockForKey("d_fraticelli");
-		if (nameLocalizationMatch)
+		if (const auto& match = localizationMapper.getLocBlockForKey("d_fraticelli"); match)
 		{
-			localizations.insert(std::pair(tag, *nameLocalizationMatch));
+			localizations.emplace(tag, *match);
 			nameSet = true;
 		}
-	}
 
+	// Custom renamed names, then the title, its base title, and b_ for c_ titles.
 	if (!nameSet && !title.second->getDisplayName().empty())
 	{
-		mappers::LocBlock newblock;
-		newblock.english = title.second->getDisplayName();
-		newblock.spanish = title.second->getDisplayName();
-		newblock.french = title.second->getDisplayName();
-		newblock.german = title.second->getDisplayName();
-		localizations.insert(std::pair(tag, newblock));
+		localizations.emplace(tag, locBlockFromText(title.second->getDisplayName()));
 		nameSet = true;
 	}
 	if (!nameSet)
-	{
-		auto nameLocalizationMatch = localizationMapper.getLocBlockForKey(title.first);
-		if (nameLocalizationMatch)
+		if (const auto& match = findLocBlock(localizationMapper, {title.first, title.second->getBaseTitle().first, "b_" + title.first.substr(2)}); match)
 		{
-			localizations.insert(std::pair(tag, *nameLocalizationMatch));
+			localizations.emplace(tag, *match);
 			nameSet = true;
 		}
-	}
-	if (!nameSet && !title.second->getBaseTitle().first.empty())
-	{ // see if we can match vs base title.
-		auto baseTitleName = title.second->getBaseTitle().first;
-		auto nameLocalizationMatch = localizationMapper.getLocBlockForKey(baseTitleName);
-		if (nameLocalizationMatch)
-		{
-			localizations.insert(std::pair(tag, *nameLocalizationMatch));
-			nameSet = true;
-		}
-	}
+	// Using capital province name?
 	if (!nameSet)
 	{
-		// Now get creative. This happens for c_titles that have localizations as b_title
-		auto alternateName = title.second->getName();
-		alternateName = "b_" + alternateName.substr(2, alternateName.length());
-		auto nameLocalizationMatch = localizationMapper.getLocBlockForKey(alternateName);
-		if (nameLocalizationMatch)
+		const auto& capitalProvince = title.second->getHolder().second->getCapitalProvince().second;
+		if (capitalProvince && !capitalProvince->getName().empty())
 		{
-			localizations.insert(std::pair(tag, *nameLocalizationMatch));
-			nameSet = true;
-		}
-	}
-	if (!nameSet)
-	{
-		// using capital province name?
-		auto capitalName = actualHolder->getCapitalProvince().second->getName();
-		if (!capitalName.empty())
-		{
-			mappers::LocBlock newblock;
-			newblock.english = capitalName;
-			newblock.spanish = capitalName;
-			newblock.french = capitalName;
-			newblock.german = capitalName;
-			localizations.insert(std::pair(tag, newblock));
+			localizations.emplace(tag, locBlockFromText(capitalProvince->getName()));
 			nameSet = true;
 		}
 	}
 
-	// Override for kingdoms/empires that use Dynasty Names
-	std::set<std::string> dynastyTitleNames = {"turkmeni",
-		 "khazak",
-		 "uzbehk",
-		 "turkish",
-		 "karluk",
-		 "khitan",
-		 "tuareg",
-		 "frencharab",
-		 "andalucian",
-		 "hejazi_culture",
-		 "gulf_arabic",
-		 "mahri_culture",
-		 "al_iraqiya_arabic",
-		 "omani_culture",
-		 "yemeni_culture",
-		 "bedouin_arabic",
-		 "algerian",
-		 "moroccan",
-		 "tunisian",
-		 "berber",
-		 "maghreb_arabic",
-		 "al_suryah_arabic",
-		 "levantine_arabic",
-		 "al_misr_arabic",
-		 "egyptian_arabic",
-		 "andalusian_arabic",
-		 "azerbaijani",
-		 "khorasani",
-		 "mazandarani",
-		 "luri",
-		 "tajik",
-		 "persian",
-		 "kurdish",
-		 "afghani",
-		 "afghan",
-		 "baluchi",
-		 "baloch",
-		 "bihari",
-		 "kochi",
-		 "bengali",
-		 "oriya",
-		 "assamese",
-		 "pahari",
-		 "kanauji",
-		 "vindhyan",
-		 "avadhi",
-		 "hindustani",
-		 "saurashtri",
-		 "gujarati",
-		 "gujurati",
-		 "kashmiri",
-		 "panjabi",
-		 "malvi",
-		 "rajput",
-		 "sindhi",
-		 "marathi",
-		 "sinhala",
-		 "malayalam",
-		 "tamil",
-		 "telegu",
-		 "telugu",
-		 "kannada"};
-
-	std::set<std::string> hardcodedExclusions =
-		 {"k_rum", "k_israel", "e_india", "e_il-khanate", "e_persia", "e_mali", "k_mali", "k_ghana", "k_songhay", "e_hre", "e_rome", "e_byzantium"};
-
-	if (details.government == "monarchy" && dynastyTitleNames.count(details.primaryCulture) && actualHolder->getDynasty().first &&
-		 !actualHolder->getDynasty().second->getName().empty() && !hardcodedExclusions.count(title.first) &&
-		 (title.first.find("e_") == 0 || title.first.find("k_") == 0))
+	// Override for kingdoms and empires that use dynasty names.
+	const auto dynastyName = getHolderDynastyName();
+	if (details.government == "monarchy" && !dynastyName.empty() && dynasticNamesMapper.usesDynasticName(details.primaryCulture, title.first))
 	{
-		const auto& dynastyName = actualHolder->getDynasty().second->getName();
-		mappers::LocBlock newblock;
-		if (dynastyName.back() == 's')
-			newblock.english = dynastyName;
-		else
-			newblock.english = dynastyName + "s";
-		newblock.spanish = dynastyName;
-		newblock.french = dynastyName;
-		newblock.german = dynastyName;
-
-		// If we already set a canonical name, don't just overwrite, save it for future reference (Ottoman Crimea)
+		auto block = locBlockFromText(dynastyName);
+		if (block.english.back() != 's')
+			block.english += "s"; // Ottomans
+		// Keep the canonical name for future reference (Ottoman Crimea).
 		if (nameSet)
-		{
-			localizations.insert(std::pair("canonical", localizations[tag]));
-		}
-
-		localizations[tag] = newblock;
+			localizations.emplace("canonical", localizations[tag]);
+		localizations[tag] = block;
 		details.hasDynastyName = true;
 		nameSet = true;
 	}
 
-	// giving up.
 	if (!nameSet)
 		Log(LogLevel::Warning) << tag << " help with localization! " << title.first;
+	return nameSet;
+}
 
-	// --------------- Adjective Locs
+bool EU4::Country::setAdjectiveLocalization(const mappers::LocalizationMapper& localizationMapper, const mappers::DynasticNamesMapper& dynasticNamesMapper)
+{
+	const auto adjective = tag + "_ADJ";
 
-	auto adjSet = false;
-
-	// Pope is special, as always.
+	// Pope is special, as always. We'll use vanilla PAP locs.
 	if (title.second->isThePope())
-		adjSet = true; // We'll use vanilla PAP locs.
-	else if (title.second->isTheFraticelliPope())
-	{
-		auto adjLocalizationMatch = localizationMapper.getLocBlockForKey("d_fraticelli_adj");
-		if (adjLocalizationMatch)
+		return true;
+	if (title.second->isTheFraticelliPope())
+		if (const auto& match = localizationMapper.getLocBlockForKey("d_fraticelli_adj"); match)
 		{
-			localizations.insert(std::pair(tag + "_ADJ", *adjLocalizationMatch));
-			adjSet = true;
+			localizations.emplace(adjective, *match);
+			return true;
 		}
+
+	const auto dynastyName = getHolderDynastyName();
+	if (!dynastyName.empty() && dynasticNamesMapper.usesDynasticAdjective(details.primaryCulture, title.first))
+	{
+		mappers::LocBlock block;
+		block.english = dynastyName; // Ottoman Africa
+		block.spanish = "de los " + dynastyName;
+		block.french = "des " + dynastyName;
+		block.german = dynastyName + "-";
+		localizations.emplace(adjective, block);
+		return true;
 	}
 
-	if (!adjSet && dynastyTitleNames.count(details.primaryCulture) && actualHolder->getDynasty().first &&
-		 !actualHolder->getDynasty().second->getName().empty() && title.first != "k_rum" && title.first != "k_israel" && title.first != "e_india" &&
-		 (title.first.find("e_") == 0 || title.first.find("k_") == 0))
+	if (!title.second->getDisplayName().empty())
 	{
-		const auto& dynastyName = actualHolder->getDynasty().second->getName();
-		mappers::LocBlock newblock;
-		newblock.english = dynastyName; // Ottoman Africa
-		newblock.spanish = "de los " + dynastyName;
-		newblock.french = "des " + dynastyName;
-		newblock.german = dynastyName + "-";
-		localizations.insert(std::pair(tag + "_ADJ", newblock));
-		adjSet = true;
-	}
-	if (!adjSet && !title.second->getDisplayName().empty())
-	{
-		mappers::LocBlock newblock;
-		newblock.english = title.second->getDisplayName() + "'s"; // singular Nordarike's Africa
-		newblock.spanish = "de " + title.second->getDisplayName();
-		newblock.french = "de " + title.second->getDisplayName();
-		newblock.german = title.second->getDisplayName() + "s";
-		localizations.insert(std::pair(tag + "_ADJ", newblock));
-		adjSet = true;
-	}
-	if (!adjSet)
-	{
-		auto adjLocalizationMatch = localizationMapper.getLocBlockForKey(title.first + "_adj");
-		if (adjLocalizationMatch)
-		{
-			localizations.insert(std::pair(tag + "_ADJ", *adjLocalizationMatch));
-			adjSet = true;
-		}
-	}
-	if (!adjSet && !title.second->getBaseTitle().first.empty())
-	{
-		// see if we can match vs base title.
-		auto baseTitleAdj = title.second->getBaseTitle().first + "_adj";
-		auto adjLocalizationMatch = localizationMapper.getLocBlockForKey(baseTitleAdj);
-		if (adjLocalizationMatch)
-		{
-			localizations.insert(std::pair(tag + "_ADJ", *adjLocalizationMatch));
-			adjSet = true;
-		}
-		if (!adjSet && !title.second->getBaseTitle().second->getBaseTitle().first.empty())
-		{
-			// maybe basetitlebasetitle?
-			baseTitleAdj = title.second->getBaseTitle().second->getBaseTitle().first + "_adj";
-			adjLocalizationMatch = localizationMapper.getLocBlockForKey(baseTitleAdj);
-			if (adjLocalizationMatch)
-			{
-				localizations.insert(std::pair(tag + "_ADJ", *adjLocalizationMatch));
-				adjSet = true;
-			}
-		}
-	}
-	if (!adjSet)
-	{
-		// Maybe c_something?
-		auto alternateAdj = title.second->getName() + "_adj";
-		alternateAdj = "c_" + alternateAdj.substr(2, alternateAdj.length());
-		auto adjLocalizationMatch = localizationMapper.getLocBlockForKey(alternateAdj);
-		if (adjLocalizationMatch)
-		{
-			localizations.insert(std::pair(tag + "_ADJ", *adjLocalizationMatch));
-			adjSet = true;
-		}
-	}
-	if (!adjSet)
-	{
-		// Or d_something?
-		auto alternateAdj = title.second->getName() + "_adj";
-		alternateAdj = "d_" + alternateAdj.substr(2, alternateAdj.length());
-		auto adjLocalizationMatch = localizationMapper.getLocBlockForKey(alternateAdj);
-		if (adjLocalizationMatch)
-		{
-			localizations.insert(std::pair(tag + "_ADJ", *adjLocalizationMatch));
-			adjSet = true;
-		}
-	}
-	if (!adjSet)
-		Log(LogLevel::Warning) << tag << " help with localization for adjective! " << title.first << "_adj?";
-
-	// Setting Up Idea Names
-	if (adjSet && localizations.count(tag + "_ADJ") && !localizations.find(tag + "_ADJ")->second.english.empty())
-	{
-		mappers::LocBlock newblock;
-		newblock.english = localizations.find(tag + "_ADJ")->second.english + " Ideas"; // Roman Ideas
-		newblock.spanish = "Ideas de " + localizations.find(tag + "_ADJ")->second.spanish;
-		newblock.french = "Doctrines " + localizations.find(tag + "_ADJ")->second.french;
-		newblock.german = localizations.find(tag + "_ADJ")->second.german + " Ideen";
-		localizations.insert(std::pair(tag + "_ideas", newblock));
-
-		newblock.english = localizations.find(tag + "_ADJ")->second.english + " Traditions"; // Roman Traditions
-		newblock.spanish = "Tradiciones de " + localizations.find(tag + "_ADJ")->second.spanish;
-		newblock.french = "traditions " + localizations.find(tag + "_ADJ")->second.french;
-		newblock.german = localizations.find(tag + "_ADJ")->second.german + " Traditionen";
-		localizations.insert(std::pair(tag + "_ideas_start", newblock));
-
-		newblock.english = localizations.find(tag + "_ADJ")->second.english + " Ambition"; // Roman Ambition
-		newblock.spanish = "Ambición de " + localizations.find(tag + "_ADJ")->second.spanish;
-		newblock.french = "ambitions " + localizations.find(tag + "_ADJ")->second.french;
-		newblock.german = localizations.find(tag + "_ADJ")->second.german + " Ambitionen";
-		localizations.insert(std::pair(tag + "_ideas_bonus", newblock));
+		const auto& name = title.second->getDisplayName();
+		mappers::LocBlock block;
+		block.english = name + "'s"; // singular Nordarike's Africa
+		block.spanish = "de " + name;
+		block.french = "de " + name;
+		block.german = name + "s";
+		localizations.emplace(adjective, block);
+		return true;
 	}
 
-	// Rulers
-	initializeRulers(religionMapper, cultureMapper, rulerPersonalitiesMapper, startDateOption, theConversionDate);
+	// The title, its base title, the base title of that, then c_ and d_ namesakes.
+	std::vector<std::string> keys = {title.first + "_adj"};
+	if (const auto& baseTitle = title.second->getBaseTitle(); !baseTitle.first.empty())
+	{
+		keys.emplace_back(baseTitle.first + "_adj");
+		if (baseTitle.second && !baseTitle.second->getBaseTitle().first.empty())
+			keys.emplace_back(baseTitle.second->getBaseTitle().first + "_adj");
+	}
+	keys.emplace_back("c_" + title.first.substr(2) + "_adj");
+	keys.emplace_back("d_" + title.first.substr(2) + "_adj");
+	if (const auto& match = findLocBlock(localizationMapper, keys); match)
+	{
+		localizations.emplace(adjective, *match);
+		return true;
+	}
+
+	Log(LogLevel::Warning) << tag << " help with localization for adjective! " << title.first << "_adj?";
+	return false;
+}
+
+void EU4::Country::setIdeaLocalizations()
+{
+	const auto& adjectiveItr = localizations.find(tag + "_ADJ");
+	if (adjectiveItr == localizations.end() || adjectiveItr->second.english.empty())
+		return;
+	const auto adjective = adjectiveItr->second;
+
+	mappers::LocBlock block;
+	block.english = adjective.english + " Ideas"; // Roman Ideas
+	block.spanish = "Ideas de " + adjective.spanish;
+	block.french = "Doctrines " + adjective.french;
+	block.german = adjective.german + " Ideen";
+	localizations.emplace(tag + "_ideas", block);
+
+	block.english = adjective.english + " Traditions"; // Roman Traditions
+	block.spanish = "Tradiciones de " + adjective.spanish;
+	block.french = "traditions " + adjective.french;
+	block.german = adjective.german + " Traditionen";
+	localizations.emplace(tag + "_ideas_start", block);
+
+	block.english = adjective.english + " Ambition"; // Roman Ambition
+	block.spanish = "Ambición de " + adjective.spanish;
+	block.french = "ambitions " + adjective.french;
+	block.german = adjective.german + " Ambitionen";
+	localizations.emplace(tag + "_ideas_bonus", block);
 }
 
 void EU4::Country::setLocalizations(const mappers::LocBlock& newBlock)
@@ -917,570 +772,92 @@ void EU4::Country::annexCountry(const std::pair<std::string, std::shared_ptr<Cou
 	// Bricking the title -> eu4tag is not necessary and not desirable. As soon as the country has 0 provinces, it's effectively dead.
 }
 
-void EU4::Country::assignReforms(const std::shared_ptr<mappers::RegionMapper>& regionMapper)
+std::string EU4::Country::findMajorityReligion() const
 {
-	// Setting the Primary Religion (The religion most common in the country, not the religion of the country, needed for some reforms)
-	if (details.majorityReligion.empty() || details.majorityReligion == "noreligion")
+	// The religion most common in the country by development, not the religion of the country.
+	std::map<std::string, int> religionDevelopment;
+	int primeDev = -1;
+	std::string primeReligion;
+	for (const auto& province: provinces | std::views::values)
 	{
-		std::map<std::string, int> religionDevelopment; // religion, development
-		int primeDev = -1;
-		std::string primeReligion;
-		for (const auto& province: provinces)
+		auto& development = religionDevelopment[province->getReligion()];
+		development += province->getDev();
+		if (development > primeDev)
 		{
-			religionDevelopment[province.second->getReligion()] += province.second->getDev();
-			if (religionDevelopment[province.second->getReligion()] > primeDev)
-			{
-				primeReligion = province.second->getReligion();
-				primeDev = religionDevelopment[province.second->getReligion()];
-			}
+			primeReligion = province->getReligion();
+			primeDev = development;
 		}
-		setMajorityReligion(primeReligion);
 	}
+	return primeReligion;
+}
 
-	// Set Accepted Cultures
+mappers::ReformContext EU4::Country::buildReformContext(const std::shared_ptr<mappers::RegionMapper>& regionMapper,
+	 const mappers::GroupScraper& religionGroups,
+	 const mappers::GroupScraper& cultureGroups) const
+{
+	const auto& holder = title.second->getHolder().second;
+
+	mappers::ReformContext context;
+	context.tag = tag;
+	context.title = title.first;
+	context.government = details.government;
+	context.sourceGovernment = holder->getGovernment();
+	context.rank = details.governmentRank;
+	context.laws = title.second->getLaws();
+	context.laws.insert(title.second->getSuccessionLaw());
+	context.laws.insert(title.second->getGenderLaw());
+	context.authority = mappers::determineAuthority(context.laws);
+	for (const auto& trait: holder->getTraits() | std::views::values)
+		context.traits.insert(trait);
+
+	context.religions = {details.religion};
+	context.religionGroup = religionGroups.getGroup(details.religion).value_or("");
+	context.reformedReligion = details.religion.ends_with("_reformed");
+	context.majorityReligions = {details.majorityReligion};
+	context.majorityReligionGroup = religionGroups.getGroup(details.majorityReligion).value_or("");
+	context.culture = details.primaryCulture;
+	context.cultureGroup = cultureGroups.getGroup(details.primaryCulture).value_or("");
+	context.technologyGroup = details.technologyGroup;
+	context.reforms = details.reforms;
+
+	context.provinceCount = static_cast<int>(provinces.size());
+	for (const auto& province: provinces | std::views::values)
+		context.centerOfTradeLevel = std::max(context.centerOfTradeLevel, province->getCenterOfTradeLevel());
+	context.hreEmperor = details.holyRomanEmperor;
+	context.capitalIsIn = [regionMapper, capital = details.capital](const std::string& region) {
+		return regionMapper->provinceIsInRegion(capital, region);
+	};
+	return context;
+}
+
+void EU4::Country::assignReforms(const mappers::ReformMapper& reformMapper,
+	 const std::shared_ptr<mappers::RegionMapper>& regionMapper,
+	 const mappers::GroupScraper& religionGroups,
+	 const mappers::GroupScraper& cultureGroups)
+{
+	if (details.majorityReligion.empty() || details.majorityReligion == "noreligion")
+		setMajorityReligion(findMajorityReligion());
 	setAcceptedCultures();
 
-	const auto& actualHolder = title.second->getHolder().second;
-	bool isMerc = false;
+	// Reforms from government_map.txt or for free cities are already set.
+	if (!details.reforms.empty() || !title.second->getHolder().second)
+		return;
 
-	// Checking to see if you have a center of trade with level 2 or higher
-	bool hasTradeCenterLevelTwo = false;
-	for (const auto& province: provinces)
+	const auto& match = reformMapper.matchReform(buildReformContext(regionMapper, religionGroups, cultureGroups));
+	if (!match)
 	{
-		if (province.second->getCenterOfTradeLevel() >= 2)
-		{
-			hasTradeCenterLevelTwo = true;
-			break;
-		}
+		Log(LogLevel::Warning) << tag << " (" << details.government << ") matched no government reform! Check reform_map.txt.";
+		return;
 	}
 
-	// RELGIONS
-	//  Muslims
-	std::set<std::string> muslimReligions = {"sunni", "zikri", "yazidi", "ibadi", "kharijite", "shiite", "druze", "hurufi", "qarmatian"};
-	// Mazdans
-	std::set<std::string> mazdanReligions = {"zoroastrian", "mazdaki", "manichean", "khurmazta"};
-	// Buddhists
-	std::set<std::string> buddhistReligions = {"buddhism", "vajrayana", "mahayana"};
-	// Eastern
-	std::set<std::string> easternReligions = {"confucianism", "shinto", "buddhism", "vajrayana", "mahayana"};
-	// Indians (Dharmic + Buddhists)
-	std::set<std::string> indianReligions = {"buddhism", "vajrayana", "mahayana", "hinduism", "jain"};
-	// Protestants
-	std::set<std::string> protestantReligions = {"protestant", "reformed", "hussite", "cathar", "waldensian", "lollard"};
-	// Orthodox
-	std::set<std::string> orthodoxReligions = {"orthodox", "monothelite", "iconoclast", "paulician", "bogomilist"};
-	// Pagan
-	std::set<std::string> paganReligions = {"pagan_religion",
-		 "norse_pagan",
-		 "norse_pagan_reformed",
-		 "tengri_pagan",
-		 "tengri_pagan_reformed",
-		 "baltic_pagan",
-		 "baltic_pagan_reformed",
-		 "finnish_pagan",
-		 "finnish_pagan_reformed",
-		 "slavic_pagan",
-		 "slavic_pagan_reformed",
-		 "shamanism",
-		 "west_african_pagan",
-		 "west_african_pagan_reformed",
-		 "hellenic_pagan",
-		 "hellenic_pagan_reformed",
-		 "zun_pagan",
-		 "zun_pagan_reformed",
-		 "bon",
-		 "bon_reformed",
-		 "animism",
-		 "totemism",
-		 "inti",
-		 "nahuatl",
-		 "mesoamerican_religion"};
-
-	// CULTURES
-	// Chinese Culture Group
-	std::set<std::string> chineseCultures = {"vietnamese_new",
-		 "korean_new",
-		 "tibetan_new",
-		 "altaic_new",
-		 "manchu_new",
-		 "chihan",
-		 "cantonese",
-		 "jin",
-		 "wu",
-		 "chimin",
-		 "hakka",
-		 "gan",
-		 "xiang",
-		 "sichuanese",
-		 "jianghuai",
-		 "xibei",
-		 "hubei",
-		 "zhongyuan",
-		 "shandong_culture"};
-	// Russian Cultures (Not all East Slavic)
-	std::set<std::string> russianCultures = {"ilmenian", "volhynian", "severian", "russian", "russian_culture", "novgorodian", "ryazanian"};
-	// Dravidian Culture Group
-	std::set<std::string> dravidianCultures = {"kannada", "malayalam", "tamil", "telegu"};
-	// Western Aryan Culture Group
-	std::set<std::string> westAryanCultures = {"gujarati", "saurashtri", "marathi", "sindhi", "rajput", "malvi"};
-	// Baltic Culture Group
-	std::set<std::string> balticCultures = {"estonian", "lithuanian", "latvian", "old_prussian"};
-	// Roman Culture Group
-	std::set<std::string> latinCultures = {"lombard",
-		 "tuscan",
-		 "sardinian",
-		 "romagnan",
-		 "ligurian",
-		 "venetian",
-		 "dalmatian ",
-		 "neapolitan",
-		 "piedmontese",
-		 "umbrian",
-		 "sicilian",
-		 "maltese",
-		 "italian"};
-	// GENERIC REFORMS
-	std::set<std::string> laws = title.second->getLaws();
-	std::string governmentType = "despotic"; // Despotism will be the default
-	short numberOfLaws = 0;
-	// These are the council laws that give power to the council. The ones that give power to the monarch would end in 0 instead of 1
-	if (title.second->getLaws().count("law_voting_power_1"))
-		numberOfLaws++;
-	if (title.second->getLaws().count("banish_voting_power_1"))
-		numberOfLaws++;
-	if (title.second->getLaws().count("execution_voting_power_1"))
-		numberOfLaws++;
-	if (title.second->getLaws().count("revoke_title_voting_power_1"))
-		numberOfLaws++;
-	if (title.second->getLaws().count("grant_title_voting_power_1"))
-		numberOfLaws++;
-	if (title.second->getLaws().count("imprison_voting_power_1"))
-		numberOfLaws++;
-	if (title.second->getLaws().count("war_voting_power_1"))
-		numberOfLaws++;
-	if (numberOfLaws >= 6)
-		governmentType = "aristocratic";
-	else if (numberOfLaws >= 2 && numberOfLaws < 7)
-		governmentType = "despotic";
-	else
-		governmentType = "absolute";
-
-	// MONARCHIES
-	if (details.government == "monarchy")
-	{
-		// Electoral
-		if (title.second->getSuccessionLaw() == "feudal_elective" && tag != "ROM" && tag != "HRE" && tag != "BYZ")
-		{
-			details.reforms.clear();
-			details.reforms = {"elective_monarchy_reform"};
-		}
-		// Weird Edge Cases
-		else if (title.second->getSuccessionLaw() == "byzantine_elective" && (title.first.find("e_roman_empire") || title.first.find("e_byzantium")))
-		{
-			details.reforms.clear();
-			details.reforms = {"byzantine_autocracy_reform"};
-		}
-		else if (title.second->getSuccessionLaw() == "byzantine_elective" && !title.first.find("e_"))
-		{
-			details.reforms.clear();
-			details.reforms = {"autocracy_reform"};
-		}
-		else if (title.second->getSuccessionLaw() == "open_elective") // Should only be applicable to Mercenary Companies
-		{
-			details.government.clear();
-			details.government = "republic";
-			details.reforms.clear();
-			details.reforms = {"noble_elite_reform"};
-			isMerc = true;
-		}
-		// Chinese Warlord
-		else if (chineseCultures.count(details.primaryCulture) &&
-					(governmentType == "absolute" || actualHolder->getGovernment() == "chinese_imperial_government"))
-		{
-			details.reforms.clear();
-			details.reforms = {"chinese_warlord"};
-		}
-		else if (actualHolder->getGovernment() == "chinese_imperial_government" && details.religion == "confucianism")
-		{
-			details.reforms.clear();
-			details.reforms = {"confucian_bureaucracy"};
-		}
-		else if (actualHolder->getGovernment() == "roman_imperial_government" || actualHolder->getGovernment() == "chinese_imperial_government")
-		{
-			details.reforms.clear();
-			details.reforms = {"autocracy_reform"};
-		}
-		else if (actualHolder->getGovernment() == "theocratic_feudal_government")
-		{
-			details.reforms.clear();
-			details.reforms = {"feudal_theocracy"};
-		}
-		else if (tag == "ETH" && (governmentType == "despotic" || governmentType == "aristocratic"))
-		{
-			details.reforms.clear();
-			details.reforms = {"negusa_nagast"};
-		}
-		else if (tag == "ETH" && governmentType == "absolute")
-		{
-			details.reforms.clear();
-			details.reforms = {"solomonic_empire"};
-		}
-		else if (tag == "MSI")
-		{
-			details.reforms.clear();
-			details.reforms = {"mossi_federal_kingdom"};
-		}
-		else if ((tag == "MAL" || (details.primaryCulture == "malian" && details.governmentRank == 3)) && governmentType != "aristocratic")
-		{
-			details.reforms.clear();
-			details.reforms = {"musa_rule"};
-		}
-		// Iqta
-		else if (actualHolder->getGovernment() == "muslim_government" && muslimReligions.count(details.religion) &&
-					(governmentType == "aristocratic" || governmentType == "despotic"))
-		{
-			details.reforms.clear();
-			details.reforms = {"iqta"};
-		}
-		// Feudalism
-		else if (governmentType == "despotic")
-		{
-			details.reforms.clear();
-			details.reforms = {"feudalism_reform"};
-		}
-		// English Monarchy (Renamed in the converter)
-		else if (governmentType == "aristocratic")
-		{
-			details.reforms.clear();
-			details.reforms = {"english_monarchy"};
-		}
-		// Changed to Feudal Theocracy due to beylik being limited to Turkish, and isn't as cool. Ottoman Government (Renamed in converter) is disabled due to
-		// decadence being tied to TUR alone.
-		else if (actualHolder->getGovernment() == "muslim_government" && muslimReligions.count(details.religion) && governmentType == "absolute")
-		{
-			details.reforms.clear();
-			details.reforms = {"feudal_theocracy"};
-		}
-		// Autocracy, also the fallback
-		else // if (governmentType == "absolute")
-		{
-			details.reforms.clear();
-			details.reforms = {"autocracy_reform"};
-		}
-	}
-	// REPUBLICS
-	if (details.government == "republic" && !details.reforms.count("noble_elite_reform"))
-	{
-		// Weird Edge Cases
-		if (actualHolder->getGovernment() == "confucian_bureaucracy")
-		{
-			details.government.clear();
-			details.government = "monarchy";
-			details.reforms.clear();
-			if (chineseCultures.count(details.primaryCulture))
-				details.reforms = {"chinese_warlord"};
-			else if (actualHolder->getReligion() == "confucianism")
-				details.reforms = {"confucian_bureaucracy"};
-			else
-				details.reforms = {"autocracy_reform"};
-		}
-		// Merchant Republic
-		else if (actualHolder->getGovernment() == "merchant_republic_government")
-		{
-			details.reforms.clear();
-			details.reforms = {"merchants_reform"};
-			details.mercantilism = 25;
-		}
-		// Oligarchic Republic
-		else if (actualHolder->getGovernment() == "republic_government" && governmentType != "aristocratic")
-		{
-			details.reforms.clear();
-			details.reforms = {"oligarchy_reform"};
-		}
-		// Noble Elites, also the fallback
-		else
-		{
-			details.reforms.clear();
-			details.reforms = {"noble_elite_reform"};
-		}
-	}
-	// TRIBES
-	if (details.government == "tribal")
-	{
-		// Weird Edge Cases
-		if (details.governmentRank == 3 && actualHolder->getGovernment() != "nomadic_government")
-		{
-			details.reforms.clear();
-			details.reforms = {"sacred_kingdom"};
-		}
-		else if (title.second->getGenderLaw() == "enatic" || title.second->getGenderLaw() == "enatic_cognatic")
-		{
-			details.reforms.clear();
-			details.reforms = {"matrilineal_system"};
-		}
-		// Hordes
-		else if (actualHolder->getGovernment() == "nomadic_government")
-		{
-			details.reforms.clear();
-			details.reforms = {"steppe_horde"};
-		}
-		// Siberian Tribes
-		else if (regionMapper->provinceIsInRegion(details.capital, "west_siberia_region") ||
-					regionMapper->provinceIsInRegion(details.capital, "east_siberia_region"))
-		{
-			details.reforms.clear();
-			details.reforms = {"siberian_tribe"};
-		}
-		// Tribal Confederacy
-		else if (!title.second->getLaws().count("tribal_organization_3") && !title.second->getLaws().count("tribal_organization_4"))
-		{
-			details.reforms.clear();
-			details.reforms = {"tribal_confederacy"};
-		}
-		// Great Man
-		else if (title.second->getLaws().count("tribal_organization_4") && title.second->getSuccessionLaw() != "elective_gavelkind")
-		{
-			details.reforms.clear();
-			details.reforms = {"great_man"};
-		}
-		// Tribal Kingdoms
-		else if (title.second->getSuccessionLaw() == "gavelkind")
-		{
-			details.reforms.clear();
-			details.reforms = {"tribal_kingdom"};
-		}
-		// Tribal Federations
-		else if (muslimReligions.count(details.religion))
-		{
-			details.reforms.clear();
-			details.reforms = {"tribal_federation"};
-		}
-		// Feudal Tribe
-		else if (title.second->getSuccessionLaw() != "elective_gavelkind" && title.second->getSuccessionLaw() != "gavelkind")
-		{
-			details.reforms.clear();
-			details.reforms = {"feudal_tribe"};
-		}
-		// Tribal Despotism, also the fallback
-		else
-		{
-			// Stateless Society
-			if (provinces.size() == 1 && paganReligions.contains(details.religion) && !details.religion.find("reformed"))
-			{
-				details.reforms.clear();
-				details.reforms = {"stateless_society"};
-			}
-			// Tribal Despotism, also the fallback
-			else
-			{
-				details.reforms.clear();
-				details.reforms = {"tribal_despotism"};
-			}
-		}
-	}
-	// THEOCRACIES
-	if (details.government == "theocracy")
-	{
-		// Papacy
-		if (tag == "PAP" || tag == "FAP" || title.first.find("k_papal_state") == 0 || title.first.find("d_fraticelli") == 0)
-		{
-			details.reforms.clear();
-			details.reforms = {"papacy_reform"};
-		}
-		// Holy Orders
-		else if (title.second->getSuccessionLaw() == "open_elective")
-		{
-			details.reforms.clear();
-			details.reforms = {"monastic_order_reform"};
-		}
-		// Crusader States
-		else if ((details.religion == "catholic" || details.religion == "fraticelli") && (tag == "KOJ" || tag == "EGY"))
-		{
-			details.reforms.clear();
-			details.reforms = {"holy_state_reform"};
-		}
-		// All Other Theocracies
-		else
-		{
-			details.reforms.clear();
-			details.reforms = {"leading_clergy_reform"};
-		}
-	}
-
-	// SPECIFIC REFORMS
-	// Great Mongolia (Mongol Empire)
-	if (tag == "MGE" && details.government == "tribal")
-	{
-		details.reforms.clear();
-		details.reforms = {"great_mongol_state_reform"};
-	}
-	// Shaka Regime (Renamed in converter)
-	else if ((details.primaryCulture == "prussian" || details.primaryCulture == "old_prussian") && details.government == "tribal" &&
-				!details.reforms.contains("tribal_confederacy"))
-	{
-		details.reforms.clear();
-		details.reforms = {"shaka_regime"};
-	}
-
-	// Mughal Diwan System is a LEVEL 2 REFORM
-
-
-	// Austrian Archduchy (Renamed in converter)
-	else if (details.government == "monarchy" && (tag == "HAB" || isHREEmperor()))
-	{
-		details.reforms.clear();
-		details.reforms = {"austrian_archduchy_reform"};
-	}
-	// Prussian Monarchy (Renamed in converter)
-	else if (details.government == "monarchy" && tag == "PRU" && protestantReligions.count(details.religion))
-	{
-		details.reforms.clear();
-		details.reforms = {"prussian_monarchy"};
-	}
-	// Tsardom
-	else if (details.government == "monarchy" &&
-				(tag == "UKR" || (tag == "RUS" && (orthodoxReligions.count(details.religion) || details.religion == "slavic_pagan" ||
-																  details.religion == "slavic_pagan_reformed"))))
-	{
-		details.reforms.clear();
-		details.reforms = {"tsardom"};
-	}
-	// Principality
-	else if (details.government == "monarchy" && details.governmentRank != 3 &&
-				(orthodoxReligions.count(details.religion) || details.religion == "slavic_pagan" || details.religion == "slavic_pagan_reformed") &&
-				russianCultures.count(details.primaryCulture) && tag != "POL" && tag != "PAP" && tag != "HLR")
-	{
-		details.reforms.clear();
-		details.reforms = {"principality"};
-	}
-	// Mamluk (Renamed in converter)
-	else if (muslimReligions.count(details.religion) && isMerc &&
-				(regionMapper->provinceIsInRegion(details.capital, "near_east_superregion") ||
-					 regionMapper->provinceIsInRegion(details.capital, "eastern_europe_superregion") ||
-					 regionMapper->provinceIsInRegion(details.capital, "persia_superregion") || regionMapper->provinceIsInRegion(details.capital, "egypt_region") ||
-					 regionMapper->provinceIsInRegion(details.capital, "maghreb_region") ||
-					 regionMapper->provinceIsInRegion(details.capital, "central_asia_region")))
-	{
-		if (!details.acceptedCultures.count("circassian") && details.primaryCulture != "circassian")
-			details.acceptedCultures.insert("circassian");
-		details.government.clear();
-		details.government = "monarchy";
-		details.reforms.clear();
-		details.reforms = {"mamluk_government"};
-	}
-	// Indian Sultanate (Renamed in Converter)
-	else if ((details.reforms.count("feudalism_reform") || details.reforms.count("autocracy_reform") || details.reforms.count("iqta") ||
-					 details.reforms.count("ottoman_government")) &&
-				muslimReligions.count(details.religion) && indianReligions.count(details.majorityReligion))
-	{
-		details.reforms.clear();
-		details.reforms = {"indian_sultanate_reform"};
-	}
-	// Mandala
-	else if ((details.reforms.count("feudalism_reform") || details.reforms.count("english_monarchy")) && details.technologyGroup == "chinese" &&
-				(paganReligions.count(details.religion) || muslimReligions.count(details.religion) || easternReligions.count(details.religion) ||
-					 indianReligions.count(details.religion)))
-	{
-		details.reforms.clear();
-		details.reforms = {"mandala_reform"};
-	}
-	// Nayankara
-	else if ((details.reforms.count("feudalism_reform") || details.reforms.count("english_monarchy")) && indianReligions.count(details.religion) &&
-				details.technologyGroup == "indian" &&
-				(dravidianCultures.count(details.primaryCulture) || details.primaryCulture == "oriya" || details.primaryCulture == "sinhala"))
-	{
-		details.reforms.clear();
-		details.reforms = {"nayankara_reform"};
-	}
-	// Rajput
-	else if ((details.reforms.count("feudalism_reform") || details.reforms.count("english_monarchy") || details.reforms.count("autocracy_reform")) &&
-				details.technologyGroup == "indian" && details.primaryCulture != "marathi" &&
-				(details.primaryCulture == "vindhyan" || westAryanCultures.count(details.primaryCulture)))
-	{
-		details.reforms.clear();
-		details.reforms = {"rajput_kingdom"};
-	}
-	// Gond Kingdom
-	else if ((details.reforms.count("feudalism_reform") || details.reforms.count("english_monarchy") || details.reforms.count("autocracy_reform")) &&
-				details.technologyGroup == "indian" && details.primaryCulture == "gondi")
-	{
-		details.reforms.clear();
-		details.reforms = {"gond_kingdom"};
-	}
-	// Plutocratic
-	else if ((details.reforms.count("feudalism_reform") || details.reforms.count("english_monarchy") ||
-					 ((details.reforms.count("autocracy_reform") || details.reforms.count("ottoman_government")) && details.governmentRank != 3)) &&
-				(details.technologyGroup == "indian" || details.technologyGroup == "muslim" || details.technologyGroup == "chinese" ||
-					 details.technologyGroup == "east_african") &&
-				hasTradeCenterLevelTwo)
-	{
-		details.reforms.clear();
-		details.reforms = {"plutocratic_reform"};
-		details.mercantilism = 15;
-	}
-	// Grand Duchy
-	else if ((details.reforms.count("feudalism_reform") || details.reforms.count("english_monarchy") || details.reforms.count("autocracy_reform")) &&
-				details.governmentRank == 1 &&
-				(tag == "LUX" || tag == "BAD" || tag == "TUS" || tag == "FIN" || tag == "LIT" || details.primaryCulture == "finnish" ||
-					 balticCultures.count(details.primaryCulture)))
-	{
-		details.reforms.clear();
-		details.reforms = {"grand_duchy_reform"};
-	}
-	// Peasant Republic
-	else if (details.government != "theocracy" && tag != "ROM" && tag != "HRE" && tag != "BYZ" && actualHolder->hasTrait("peasant_leader") &&
-				(provinces.size() == 1 || details.government == "republic"))
-	{
-		details.government.clear();
-		details.government = "republic";
-		details.reforms.clear();
-		details.reforms = {"peasants_republic"};
-	}
-	// Swiss Cantons
-	else if (details.reforms.count("peasants_republic") && details.primaryCulture == "swiss")
-	{
-		details.reforms.clear();
-		details.reforms = {"united_cantons_reform"};
-	}
-	// Free City (HRE) - These have already been set in EU4World.cpp by the setFreeCities() method
-
-	// Veche Republic
-	else if (details.government == "republic" && details.governmentRank != 3 &&
-				(orthodoxReligions.count(details.religion) || details.religion == "slavic_pagan" || details.religion == "slavic_pagan_reformed") &&
-				russianCultures.count(details.primaryCulture) && tag != "POL" && tag != "PAP" && tag != "HLR")
-	{
-		details.reforms.clear();
-		details.reforms = {"veche_republic"};
-		details.mercantilism = 25;
-	}
-	// Prussian Republic (Renamed in converter)
-	else if (details.government == "republic" && tag == "PRU" && protestantReligions.count(details.religion))
-	{
-		details.reforms.clear();
-		details.reforms = {"prussian_republic_reform"};
-	}
-	// Signoria
-	else if (details.government == "republic" && !details.reforms.count("merchants_reform") && !details.reforms.count("venice_merchants_reform") &&
-				!details.reforms.count("free_city") && latinCultures.count(details.primaryCulture))
-	{
-		details.reforms.clear();
-		details.reforms = {"signoria_reform"};
-		details.mercantilism = 15;
-	}
-	// Trading City
-	else if (details.reforms.count("merchants_reform") && provinces.size() == 1)
-	{
-		details.reforms.clear();
-		details.reforms = {"trading_city"};
-		details.mercantilism = 25;
-	}
-	// Dutch Republic
-	else if (details.government == "republic" && tag == "NED")
-	{
-		details.reforms.clear();
-		details.reforms = {"dutch_republic"};
-		details.mercantilism = 15;
-	}
+	details.reforms = {match->reform};
+	if (match->government)
+		details.government = *match->government;
+	if (match->mercantilism)
+		details.mercantilism = *match->mercantilism;
+	for (const auto& culture: match->acceptedCultures)
+		if (culture != details.primaryCulture)
+			details.acceptedCultures.insert(culture);
 }
 
 void EU4::Country::correctRoyaltyToBuddhism()

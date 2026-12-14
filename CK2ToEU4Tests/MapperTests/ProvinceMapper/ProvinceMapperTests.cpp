@@ -68,3 +68,18 @@ TEST(Mappers_ProvinceMapperTests, chineseProvincesCanBeLoaded)
 	ASSERT_EQ(*theMapper.getOffmapChineseProvinces().find(1821), 1821);
 	ASSERT_EQ(*theMapper.getOffmapChineseProvinces().find(1822), 1822);
 }
+
+TEST(Mappers_ProvinceMapperTests, mongolEmpireCoresCanBeLoaded)
+{
+	std::stringstream dummyInput;
+	mappers::ProvinceMapper theMapper(dummyInput);
+	std::stringstream input;
+	input << "chinese_offmap_provinces = { 1816 }\n";
+	input << "mongol_empire_cores = { 4674 722 }";
+	theMapper.loadOffmapChineseProvinces(input);
+
+	EXPECT_EQ(1, theMapper.getOffmapChineseProvinces().size());
+	EXPECT_EQ(2, theMapper.getMongolEmpireCores().size());
+	EXPECT_TRUE(theMapper.getMongolEmpireCores().contains(4674));
+	EXPECT_TRUE(theMapper.getMongolEmpireCores().contains(722));
+}

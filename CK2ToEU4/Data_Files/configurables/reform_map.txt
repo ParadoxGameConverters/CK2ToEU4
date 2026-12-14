@@ -1,0 +1,128 @@
+# Tier 1 government reforms for countries that did not get one from government_map.txt (or as free cities).
+#
+# Every country first takes the first matching link from base = { }, which gives a reform for its government.
+# Then the first matching link from specific = { } may replace it with a regional or national reform.
+# Links are checked top to bottom, so put the narrow ones first.
+#
+# Inside a link all listed conditions must hold. A key repeated inside one link means "any of these".
+# religion and religion_group are one list (the faith must be on it), as are culture and culture_group, and tag and title.
+#
+# Results:
+#  reform = X				- the reform to set (required)
+#  set_gov = X				- also change the EU4 government (monarchy, republic, tribal, theocracy)
+#  mercantilism = N		- also set starting mercantilism
+#  accepted_culture = X	- also accept this culture
+#
+# Conditions:
+#  gov = X					- EU4 government
+#  tag = X / title = X	- EU4 tag / CK2 title of the country
+#  not_tag = X
+#  rank = N				- 1 duchy or lower, 2 kingdom, 3 empire
+#  source_gov = X			- CK2 government of the ruler
+#  authority = X			- absolute (0 or 1 council voting power laws), despotic (2 to 5), aristocratic (6 or more)
+#  law = X					- CK2 law of the title, its succession law or its gender law (any of the listed)
+#  succession_law = X	- same as law, but a separate list, so a link can ask for a succession law AND another law
+#  not_law = X
+#  trait = X				- trait of the ruler
+#  religion = X			- EU4 religion
+#  religion_group = X		- EU4 religion group
+#  not_religion = X
+#  reformed_religion = yes/no	- reformed pagan faith
+#  majority_religion = X / majority_religion_group = X	- religion followed by the most development in the country
+#  culture = X / culture_group = X	- EU4 primary culture and its group
+#  not_culture = X
+#  tech_group = X			- EU4 technology group
+#  has_reform = X / not_reform = X	- in specific = { }: the reform picked by base = { }
+#  max_provinces = N		- country has at most N provinces
+#  center_of_trade = N	- country has a center of trade of level N or higher
+#  hre_emperor = yes/no
+#  capital = X				- capital lies in this EU4 area, region or superregion
+#
+# Conditions here follow the potential = { } of each reform in EU4 (or in our blankMod), so that the game keeps the reform.
+
+base = {
+	# Monarchies
+	link = { reform = elective_monarchy_reform gov = monarchy succession_law = feudal_elective not_tag = ROM not_tag = HRE not_tag = BYZ }
+	link = { reform = byzantine_autocracy_reform gov = monarchy succession_law = byzantine_elective title = e_roman_empire title = e_byzantium }
+	link = { reform = autocracy_reform gov = monarchy succession_law = byzantine_elective rank = 3 }
+	# Mercenary companies
+	link = { reform = noble_elite_reform set_gov = republic gov = monarchy succession_law = open_elective }
+	link = { reform = chinese_warlord gov = monarchy authority = absolute culture_group = east_asian culture = bai culture = miao culture = yi religion = confucianism tech_group = chinese capital = north_china_region capital = xinan_region capital = south_china_region }
+	link = { reform = chinese_warlord gov = monarchy source_gov = chinese_imperial_government culture_group = east_asian culture = bai culture = miao culture = yi religion = confucianism tech_group = chinese capital = north_china_region capital = xinan_region capital = south_china_region }
+	link = { reform = confucian_bureaucracy gov = monarchy source_gov = chinese_imperial_government religion = confucianism }
+	link = { reform = autocracy_reform gov = monarchy source_gov = roman_imperial_government source_gov = chinese_imperial_government }
+	link = { reform = feudal_theocracy gov = monarchy source_gov = theocratic_feudal_government religion_group = muslim }
+	link = { reform = iqta gov = monarchy source_gov = muslim_government religion_group = muslim authority = aristocratic authority = despotic }
+	link = { reform = feudalism_reform gov = monarchy authority = despotic }
+	link = { reform = english_monarchy gov = monarchy authority = aristocratic }
+	link = { reform = feudal_theocracy gov = monarchy source_gov = muslim_government religion_group = muslim }
+	link = { reform = autocracy_reform gov = monarchy }
+
+	# Republics
+	link = { reform = chinese_warlord set_gov = monarchy gov = republic source_gov = confucian_bureaucracy culture_group = east_asian culture = bai culture = miao culture = yi religion = confucianism tech_group = chinese capital = north_china_region capital = xinan_region capital = south_china_region }
+	link = { reform = confucian_bureaucracy set_gov = monarchy gov = republic source_gov = confucian_bureaucracy religion = confucianism }
+	link = { reform = autocracy_reform set_gov = monarchy gov = republic source_gov = confucian_bureaucracy }
+	link = { reform = venice_merchants_reform mercantilism = 25 gov = republic source_gov = merchant_republic_government tag = VEN }
+	link = { reform = merchants_reform mercantilism = 25 gov = republic source_gov = merchant_republic_government }
+	link = { reform = signoria_reform mercantilism = 15 gov = republic source_gov = republic_government culture_group = latin }
+	link = { reform = oligarchy_reform gov = republic source_gov = republic_government authority = absolute authority = despotic }
+	link = { reform = noble_elite_reform gov = republic }
+
+	# Tribes
+	link = { reform = steppe_horde gov = tribal source_gov = nomadic_government }
+	link = { reform = sacred_kingdom gov = tribal rank = 3 religion_group = pagan }
+	link = { reform = matrilineal_system gov = tribal law = enatic law = enatic_cognatic }
+	link = { reform = siberian_tribe gov = tribal capital = west_siberia_region capital = east_siberia_region }
+	link = { reform = tribal_confederacy gov = tribal not_law = tribal_organization_3 not_law = tribal_organization_4 }
+	link = { reform = great_man gov = tribal law = tribal_organization_4 not_law = elective_gavelkind }
+	link = { reform = tribal_kingdom gov = tribal succession_law = gavelkind }
+	link = { reform = tribal_federation gov = tribal religion_group = muslim }
+	link = { reform = feudal_tribe gov = tribal not_law = elective_gavelkind }
+	link = { reform = stateless_society gov = tribal religion_group = pagan reformed_religion = no max_provinces = 1 }
+	link = { reform = tribal_despotism gov = tribal }
+
+	# Theocracies
+	link = { reform = papacy_reform gov = theocracy tag = PAP tag = FAP title = k_papal_state title = d_fraticelli }
+	link = { reform = monastic_order_reform gov = theocracy succession_law = open_elective }
+	link = { reform = holy_state_reform gov = theocracy religion = catholic religion = fraticelli tag = KOJ tag = EGY }
+	link = { reform = leading_clergy_reform gov = theocracy }
+}
+
+specific = {
+	link = { reform = great_mongol_state_reform gov = tribal tag = MGE }
+	link = { reform = shaka_regime gov = tribal culture = prussian culture = old_prussian not_reform = tribal_confederacy }
+	link = { reform = solomonic_empire gov = monarchy tag = ETH authority = absolute }
+	link = { reform = negusa_nagast gov = monarchy tag = ETH }
+	link = { reform = mossi_federal_kingdom gov = monarchy tag = MSI }
+	link = { reform = musa_rule gov = monarchy tag = MAL authority = absolute authority = despotic }
+	link = { reform = musa_rule gov = monarchy culture = malian rank = 3 authority = absolute authority = despotic }
+	link = { reform = austrian_archduchy_reform gov = monarchy tag = HAB }
+	link = { reform = austrian_archduchy_reform gov = monarchy hre_emperor = yes }
+	link = { reform = prussian_monarchy gov = monarchy tag = PRU religion = protestant religion = reformed religion = hussite religion = cathar religion = waldensian religion = lollard }
+	link = { reform = tsardom gov = monarchy tag = UKR culture_group = east_slavic culture_group = slavic }
+	link = { reform = tsardom gov = monarchy tag = RUS culture_group = east_slavic culture_group = slavic religion = orthodox religion = monothelite religion = iconoclast religion = paulician religion = bogomilist religion = slavic_pagan religion = slavic_pagan_reformed }
+	link = { reform = principality gov = monarchy rank = 1 rank = 2 culture_group = east_slavic religion = orthodox religion = monothelite religion = iconoclast religion = paulician religion = bogomilist religion = slavic_pagan religion = slavic_pagan_reformed not_tag = POL not_tag = PAP not_tag = HLR }
+	link = { reform = mamluk_government set_gov = monarchy accepted_culture = circassian has_reform = noble_elite_reform religion_group = muslim succession_law = open_elective capital = near_east_superregion capital = eastern_europe_superregion capital = persia_superregion capital = egypt_region capital = maghreb_region capital = central_asia_region }
+
+	link = { reform = indian_sultanate_reform has_reform = feudalism_reform has_reform = autocracy_reform has_reform = iqta has_reform = ottoman_government religion_group = muslim majority_religion_group = dharmic majority_religion = buddhism majority_religion = vajrayana majority_religion = mahayana }
+	link = { reform = mandala_reform has_reform = feudalism_reform has_reform = english_monarchy tech_group = chinese religion_group = eastern religion_group = dharmic religion_group = muslim religion = animism not_religion = shinto not_religion = confucianism }
+	link = { reform = nayankara_reform has_reform = feudalism_reform has_reform = english_monarchy tech_group = indian religion_group = dharmic religion = buddhism religion = vajrayana religion = mahayana culture_group = dravidian culture = oriya culture = sinhala }
+	link = { reform = rajput_kingdom has_reform = feudalism_reform has_reform = english_monarchy has_reform = autocracy_reform tech_group = indian culture_group = western_aryan culture = vindhyan not_culture = marathi }
+	link = { reform = gond_kingdom has_reform = feudalism_reform has_reform = english_monarchy has_reform = autocracy_reform tech_group = indian culture = gondi }
+	link = { reform = plutocratic_reform mercantilism = 15 has_reform = feudalism_reform has_reform = english_monarchy tech_group = indian tech_group = muslim tech_group = chinese tech_group = east_african center_of_trade = 2 }
+	link = { reform = plutocratic_reform mercantilism = 15 has_reform = autocracy_reform has_reform = ottoman_government rank = 1 rank = 2 tech_group = indian tech_group = muslim tech_group = chinese tech_group = east_african center_of_trade = 2 }
+	link = { reform = grand_duchy_reform has_reform = feudalism_reform has_reform = english_monarchy has_reform = autocracy_reform rank = 1 tag = LUX tag = BAD tag = TUS tag = FIN tag = LIT }
+	link = { reform = grand_duchy_reform has_reform = feudalism_reform has_reform = english_monarchy has_reform = autocracy_reform rank = 1 culture = finnish culture_group = baltic }
+
+	# Swiss peasants unite into cantons, other peasants just take over.
+	link = { reform = united_cantons_reform set_gov = republic gov = republic trait = peasant_leader culture = swiss not_tag = ROM not_tag = HRE not_tag = BYZ }
+	link = { reform = united_cantons_reform set_gov = republic gov = monarchy gov = tribal trait = peasant_leader culture = swiss max_provinces = 1 not_tag = ROM not_tag = HRE not_tag = BYZ }
+	link = { reform = peasants_republic set_gov = republic gov = republic trait = peasant_leader not_tag = ROM not_tag = HRE not_tag = BYZ }
+	link = { reform = peasants_republic set_gov = republic gov = monarchy gov = tribal trait = peasant_leader max_provinces = 1 not_tag = ROM not_tag = HRE not_tag = BYZ }
+
+	link = { reform = veche_republic mercantilism = 25 gov = republic rank = 1 rank = 2 culture_group = east_slavic religion = orthodox religion = monothelite religion = iconoclast religion = paulician religion = bogomilist religion = slavic_pagan religion = slavic_pagan_reformed not_tag = POL not_tag = PAP not_tag = HLR }
+	link = { reform = prussian_republic_reform gov = republic tag = PRU religion = protestant religion = reformed religion = hussite religion = cathar religion = waldensian religion = lollard }
+	link = { reform = signoria_reform mercantilism = 15 gov = republic culture_group = latin not_reform = merchants_reform not_reform = venice_merchants_reform }
+	link = { reform = trading_city mercantilism = 25 has_reform = merchants_reform max_provinces = 1 }
+	link = { reform = dutch_republic mercantilism = 15 gov = republic tag = NED }
+}

@@ -1,0 +1,53 @@
+# CK2 wonders and how we complete them for EU4.
+#
+# premade - these wonders already have an EU4 monument of their own (configurables/monuments/great_projects).
+#
+# link = { type = X upgrade = Y name = "..." builder_name = "..." }
+#  type			- CK2 wonder type
+#  upgrade		- an unfinished wonder gets the generic upgrades Y_1, Y_2 and Y_3 from monuments_mappings.txt
+#  name			- name for a wonder that has none. $PROVINCE$ is the province name.
+#  builder_name	- used instead of name when we know who built it. $BUILDER$ is the builder's name,
+#					  $REALM$ the custom name of the builder's primary title, or the province name.
+# Wonders of a type not listed here get "Grand Monument at $PROVINCE$" and no extra upgrades.
+
+premade = {
+	wonder_pyramid_giza
+	wonder_pagan_stones_stonehenge
+	wonder_mausoleum_halicarnassus
+	wonder_lighthouse_alexandria
+	wonder_temple_hindu_konark
+	wonder_apostolic_palace
+	wonder_house_of_wisdom
+	wonder_underground_city_petra
+	wonder_cathedral_hagia_sophia
+	wonder_cathedral_notre_dame
+}
+
+link = { type = wonder_cathedral upgrade = generic_religious_upgrade name = "$PROVINCE$ Cathedral" }
+link = { type = wonder_mosque upgrade = generic_religious_upgrade name = "Grand Mosque of $PROVINCE$" }
+link = { type = wonder_synagogue upgrade = generic_religious_upgrade name = "Great $PROVINCE$ Synagogue" }
+link = { type = wonder_temple_pagan upgrade = generic_religious_upgrade name = "Great Temple of $PROVINCE$" }
+link = { type = wonder_temple_buddhist upgrade = generic_religious_upgrade name = "Great Temple of $PROVINCE$" }
+link = { type = wonder_temple_hindu upgrade = generic_religious_upgrade name = "Great Temple of $PROVINCE$" }
+
+link = { type = wonder_statue_ruler upgrade = generic_statue_upgrade name = "Great Statue of $PROVINCE$" builder_name = "$BUILDER$ of $REALM$" }
+link = { type = wonder_statue_horse upgrade = generic_statue_upgrade name = "Colossal Mount of $PROVINCE$" }
+
+link = { type = wonder_fortress upgrade = generic_fortification_upgrade name = "Fortress at $PROVINCE$" }
+link = { type = wonder_underground_city upgrade = generic_fortification_upgrade name = "Underground City of $PROVINCE$" }
+link = { type = wonder_wall upgrade = generic_fortification_upgrade name = "Great Wall of $PROVINCE$" }
+
+link = { type = wonder_harbor upgrade = generic_coastal_upgrade name = "Grand Harbour of $PROVINCE$" }
+link = { type = wonder_lighthouse upgrade = generic_coastal_upgrade name = "Lighthouse of $PROVINCE$" }
+
+link = { type = wonder_amphitheater upgrade = generic_culture_upgrade name = "$PROVINCE$ Colosseum" }
+link = { type = wonder_palace upgrade = generic_culture_upgrade name = "Glittering Palace of $PROVINCE$" }
+link = { type = wonder_garden upgrade = generic_culture_upgrade name = "Hanging Gardens of $PROVINCE$" }
+
+link = { type = wonder_university upgrade = generic_learning_upgrade name = "$PROVINCE$ University" }
+link = { type = wonder_library upgrade = generic_learning_upgrade name = "Library of $PROVINCE$" }
+
+link = { type = wonder_mausoleum upgrade = generic_misc_upgrade name = "Mausoleum at $PROVINCE$" }
+link = { type = wonder_pyramid upgrade = generic_misc_upgrade name = "Pyramids of $PROVINCE$" builder_name = "Pyramids of $BUILDER$" }
+link = { type = wonder_pagan_stones upgrade = generic_misc_upgrade name = "Standing Stones at $PROVINCE$" }
+link = { type = wonder_aztec_pyramid upgrade = generic_misc_upgrade name = "$PROVINCE$ Altar" }

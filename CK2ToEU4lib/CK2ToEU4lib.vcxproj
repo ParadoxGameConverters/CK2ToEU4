@@ -7,6 +7,12 @@
     </ProjectConfiguration>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\CK2ToEU4\Source\Mappers\WonderTypesMapper\WonderTypesMapping.cpp" />
+    <ClCompile Include="..\CK2ToEU4\Source\Mappers\WonderTypesMapper\WonderTypesMapper.cpp" />
+    <ClCompile Include="..\CK2ToEU4\Source\Mappers\DynasticNamesMapper\DynasticNamesMapper.cpp" />
+    <ClCompile Include="..\CK2ToEU4\Source\Mappers\GroupScraper\GroupScraper.cpp" />
+    <ClCompile Include="..\CK2ToEU4\Source\Mappers\ReformMapper\ReformMapping.cpp" />
+    <ClCompile Include="..\CK2ToEU4\Source\Mappers\ReformMapper\ReformMapper.cpp" />
     <ClCompile Include="..\CK2ToEU4\Source\CK2World\Characters\Character.cpp" />
     <ClCompile Include="..\CK2ToEU4\Source\CK2World\Characters\Characters.cpp" />
     <ClCompile Include="..\CK2ToEU4\Source\CK2World\Characters\Domain.cpp" />
@@ -89,6 +95,12 @@
     <ClCompile Include="..\CK2ToEU4\Source\Mappers\VassalSplitoffMapper\VassalSplitoffMapper.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\CK2ToEU4\Source\Mappers\WonderTypesMapper\WonderTypesMapping.h" />
+    <ClInclude Include="..\CK2ToEU4\Source\Mappers\WonderTypesMapper\WonderTypesMapper.h" />
+    <ClInclude Include="..\CK2ToEU4\Source\Mappers\DynasticNamesMapper\DynasticNamesMapper.h" />
+    <ClInclude Include="..\CK2ToEU4\Source\Mappers\GroupScraper\GroupScraper.h" />
+    <ClInclude Include="..\CK2ToEU4\Source\Mappers\ReformMapper\ReformMapping.h" />
+    <ClInclude Include="..\CK2ToEU4\Source\Mappers\ReformMapper\ReformMapper.h" />
     <ClInclude Include="..\CK2ToEU4\Source\CK2World\Characters\Character.h" />
     <ClInclude Include="..\CK2ToEU4\Source\CK2World\Characters\Characters.h" />
     <ClInclude Include="..\CK2ToEU4\Source\CK2World\Characters\Domain.h" />
