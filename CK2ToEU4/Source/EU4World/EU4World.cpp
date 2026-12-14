@@ -11,6 +11,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <ranges>
 namespace fs = std::filesystem;
 
 EU4::World::World(const CK2::World& sourceWorld, const Configuration& theConfiguration, const commonItems::ConverterVersion& converterVersion)
@@ -127,7 +128,7 @@ EU4::World::World(const CK2::World& sourceWorld, const Configuration& theConfigu
 	Log(LogLevel::Progress) << "66 %";
 
 	// With all religious/cultural matters taken care of, we can now set reforms
-	assignAllCountryReforms();
+	assignAllCountryReforms(theConfiguration);
 	Log(LogLevel::Progress) << "67 %";
 
 	// Vassalages and tributaries were also set in ck2 world but we have to transcribe those into EU4 agreements.
@@ -664,84 +665,170 @@ void EU4::World::africaQuestion()
 	}
 }
 
-void EU4::World::adjustChina(const CK2::World& sourceWorld, const Configuration::STARTDATE& startDateOption)
+void EU4::World::mergeMongolia()
 {
-	// Super Mongolia?
-	if (countries.count("MGE") && !countries.find("MGE")->second->getProvinces().empty() && countries.count("KHA"))
-	{
-		bool isSource = false;
-		for (auto province: countries.find("KHA")->second->getProvinces())
+	// Super Mongolia? Only when Mongolia is separate from the Mongol Empire, that is, made of no CK2 provinces.
+	if (!countries.contains("MGE") || countries.at("MGE")->getProvinces().empty() || !countries.contains("KHA"))
+		return;
+	for (const auto& province: countries.at("KHA")->getProvinces() | std::views::values)
+		if (province->getSourceProvince())
+			return;
+
+	// Move all Mongolia provinces under Mongol Empire
+	for (const auto& province: provinces | std::views::values)
+		if (province->getOwner() == "KHA")
 		{
-			if (province.second->getSourceProvince())
-			{
-				isSource = true;
-				break;
-			}
+			province->setOwner("MGE");
+			province->setController("MGE");
+			province->addCore("MGE");
 		}
-		if (!isSource)
-		{
-			// Move all Mongolia provinces under Mongol Empire, only happens if Mongolia is seperate from the Mongol Empire
-			for (const auto& province: provinces)
-			{
-				if (province.second->getOwner() == "KHA")
-				{
-					province.second->setOwner("MGE");
-					province.second->setController("MGE");
-					province.second->addCore("MGE");
-				}
-			}
+	// Add cores for provinces in China/Manchuria
+	for (const auto& provinceID: provinceMapper->getMongolEmpireCores())
+		if (const auto& provinceItr = provinces.find(provinceID); provinceItr != provinces.end())
+			provinceItr->second->addCore("MGE");
+}
 
-			// Add cores for provinces in China/Manchuria
-			provinces.find(4674)->second->addCore("MGE");
-			provinces.find(722)->second->addCore("MGE");
-			provinces.find(4675)->second->addCore("MGE");
-			provinces.find(4672)->second->addCore("MGE");
-			provinces.find(702)->second->addCore("MGE");
-			provinces.find(701)->second->addCore("MGE");
-			provinces.find(4223)->second->addCore("MGE");
-		}
-	}
-
-
-	Log(LogLevel::Info) << "-- Invading China";
-
-	std::string ourChinaTag;
-	// Do we have a china?
-
+std::optional<std::string> EU4::World::findChinaTag(const CK2::World& sourceWorld)
+{
+	// No china? Then we run through china provinces and update ownership from ming to whatever is our chinese default.
 	const auto& china = sourceWorld.getOffmaps().getChina();
-	if (!china)
+	const auto& chinaTag = titleTagMapper.getChinaForTitle(china ? china->second->getName() : "");
+	if (!chinaTag)
 	{
-		// No china. Ok, we need to run through china provinces and update ownership from ming to whatever is our chinese default.
-		const auto& chinaTag = titleTagMapper.getChinaForTitle("");
-		if (!chinaTag)
-		{
-			Log(LogLevel::Info) << ">< No China in Savegame, no china fallback!";
-			return;
-		}
-		ourChinaTag = *chinaTag;
-	}
-	else
-	{
-		const auto& chinaTag = titleTagMapper.getChinaForTitle(china->second->getName());
-		if (!chinaTag)
-		{
+		if (china)
 			Log(LogLevel::Info) << ">< Ingame " << china->second->getName() << " china not recognized, no china fallback!";
-			return;
-		}
-		ourChinaTag = *chinaTag;
+		else
+			Log(LogLevel::Info) << ">< No China in Savegame, no china fallback!";
+		return std::nullopt;
 	}
-	const auto& countryItr = countries.find(ourChinaTag);
+	const auto& countryItr = countries.find(*chinaTag);
 	if (countryItr == countries.end())
 	{
-		Log(LogLevel::Warning) << ourChinaTag << " is not loaded at all!";
-		return;
+		Log(LogLevel::Warning) << *chinaTag << " is not loaded at all!";
+		return std::nullopt;
 	}
-	const auto& ourChina = countryItr->second;
-	if (!ourChina)
+	if (!countryItr->second)
 	{
-		Log(LogLevel::Warning) << ourChinaTag << " has no loaded definition!";
+		Log(LogLevel::Warning) << *chinaTag << " has no loaded definition!";
+		return std::nullopt;
+	}
+	return chinaTag;
+}
+
+void EU4::World::absorbWesternProtectorate(const std::string& chinaTag)
+{
+	const auto protectorateTitle = tianxia ? "e_china" : "e_china_west_governor";
+	for (const auto& [westernTag, country]: countries)
+	{
+		if (country->getTitle().first != protectorateTitle)
+			continue;
+		// Move our diplo and provinces to China
+		diplomacy.updateTagsInAgreements(westernTag, chinaTag);
+		for (const auto& province: country->getProvinces() | std::views::values)
+		{
+			province->addDiscoveredBy("chinese");
+			province->setOwner(chinaTag);
+			province->setController(chinaTag);
+			province->addCore(chinaTag);
+		}
 		return;
 	}
+}
+
+bool EU4::World::setCelestialEmperor(const CK2::World& sourceWorld, const Configuration::STARTDATE& startDateOption, const std::shared_ptr<Country>& china)
+{
+	const auto& chinaTitle = sourceWorld.getOffmaps().getChina();
+	if (!chinaTitle || !chinaTitle->second->getHolder().second || !chinaTitle->second->getHolder().second->getDynasty().second)
+	{
+		Log(LogLevel::Warning) << ">< Celestial emperor has lacking definitions!";
+		return false;
+	}
+	const auto& holder = chinaTitle->second->getHolder().second;
+
+	Character emperor;
+	emperor.birthDate = holder->getBirthDate();
+	emperor.female = holder->isFemale();
+	emperor.name = holder->getName();
+	emperor.dynasty = holder->getDynasty().second->getName();
+	emperor.adm = std::min((holder->getSkills().stewardship + holder->getSkills().learning) / 3 + 1, 6);
+	emperor.dip = std::min((holder->getSkills().diplomacy + holder->getSkills().intrigue) / 3 + 1, 6);
+	emperor.mil = std::min((holder->getSkills().martial + holder->getSkills().learning) / 3 + 1, 6);
+
+	if (holder->getReligion().empty())
+		Log(LogLevel::Warning) << "Celestial emperor could not determine base religion!";
+	else if (const auto& religionMatch = religionMapper.getEu4ReligionForCk2Religion(holder->getReligion()); religionMatch)
+		emperor.religion = *religionMatch;
+	else
+		Log(LogLevel::Warning) << "Celestial emperor has no religion from: " << holder->getReligion();
+
+	if (holder->getCulture().empty())
+		Log(LogLevel::Warning) << "Celestial emperor could not determine base culture!";
+	else if (const auto& cultureMatch = cultureMapper.cultureMatch(holder->getCulture(), emperor.religion, 0, celestialEmperorTag); cultureMatch)
+		emperor.culture = *cultureMatch;
+	else
+		Log(LogLevel::Warning) << "Celestial emperor has no culture from: " << holder->getCulture();
+	emperor.isSet = true;
+
+	auto actualConversionDate = sourceWorld.getConversionDate();
+	if (startDateOption == Configuration::STARTDATE::EU)
+		actualConversionDate = date(1444, 11, 11);
+	china->setConversionDate(actualConversionDate);
+	china->clearHistoryLessons();
+	if (!emperor.culture.empty())
+		china->addAcceptedCulture(emperor.culture);
+	china->setMonarch(emperor);
+	return true;
+}
+
+void EU4::World::distributeChineseReligions(const CK2::World& sourceWorld)
+{
+	// A standalone support for Chinese Caliphates Mod. We import variables from sourceworks defining
+	// weights of religions in china (sunni = 40.0, christian = 100.0), and for a total weight of 400 we distribute
+	// these religions across chinese provinces. We only do so for offmap provinces as western protectorate provinces
+	// may have had their religion already changed.
+	auto chineseReligions = sourceWorld.getVars().getChineseReligions();
+	if (!chineseReligions || provinceMapper->getOffmapChineseProvinces().empty())
+		return;
+
+	const auto provinceWeight = 400.0 / static_cast<double>(provinceMapper->getOffmapChineseProvinces().size()); // weight of an individual province.
+	for (const auto& chineseProvince: provinceMapper->getOffmapChineseProvinces())
+	{
+		const auto provinceItr = provinces.find(chineseProvince);
+		if (provinceItr == provinces.end())
+			continue;
+
+		bool provinceSet = false;
+		for (auto& [religion, weight]: *chineseReligions)
+		{
+			if (weight <= provinceWeight)
+				continue;
+			const auto& targetReligion = religionMapper.getEu4ReligionForCk2Religion(religion);
+			if (!targetReligion)
+			{
+				weight = 0; // not a valid religion
+				continue;
+			}
+			provinceItr->second->setReligion(*targetReligion);
+			weight -= provinceWeight;
+			if (weight < provinceWeight)
+				weight = 0;
+			provinceSet = true;
+			break;
+		}
+		if (!provinceSet)
+			return; // We're done.
+	}
+}
+
+void EU4::World::adjustChina(const CK2::World& sourceWorld, const Configuration::STARTDATE& startDateOption)
+{
+	mergeMongolia();
+
+	Log(LogLevel::Info) << "-- Invading China";
+	const auto& chinaTag = findChinaTag(sourceWorld);
+	if (!chinaTag)
+		return;
+	const auto& ourChina = countries.at(*chinaTag);
 
 	// Move all china provinces under new tag
 	for (const auto& chineseProvince: provinceMapper->getOffmapChineseProvinces())
@@ -752,141 +839,18 @@ void EU4::World::adjustChina(const CK2::World& sourceWorld, const Configuration:
 			Log(LogLevel::Warning) << "Province " << chineseProvince << " is not in fact a valid province.";
 			continue;
 		}
-		provinceItr->second->setOwner(ourChinaTag);
-		provinceItr->second->setController(ourChinaTag);
-		provinceItr->second->addCore(ourChinaTag);
+		provinceItr->second->setOwner(*chinaTag);
+		provinceItr->second->setController(*chinaTag);
+		provinceItr->second->addCore(*chinaTag);
 	}
 
-	celestialEmperorTag = ourChinaTag;
-	diplomacy.updateTagsInAgreements("MNG", ourChinaTag);
+	celestialEmperorTag = *chinaTag;
+	diplomacy.updateTagsInAgreements("MNG", *chinaTag);
+	absorbWesternProtectorate(*chinaTag);
 
-	// Find western protectorate if possible
-	for (const auto& country: countries)
-	{
-		if (tianxia)
-		{
-			if (country.second->getTitle().first != "e_china")
-				continue;
-		}
-		else if (country.second->getTitle().first != "e_china_west_governor")
-		{
-			continue;
-		}
-		const auto& westernTag = country.first;
-		// Move our diplo to China
-		diplomacy.updateTagsInAgreements(westernTag, ourChinaTag);
-		// Move our provinces to China
-		for (const auto& province: country.second->getProvinces())
-		{
-			province.second->addDiscoveredBy("chinese");
-			province.second->setOwner(ourChinaTag);
-			province.second->setController(ourChinaTag);
-			province.second->addCore(ourChinaTag);
-		}
-		break;
-	}
-
-	// Grab the emperor
-	const auto& holder = china->second->getHolder();
-	if (holder.second && holder.second->getDynasty().second)
-	{
-		// We have all data to set emperor.
-		Character emperor;
-		emperor.birthDate = holder.second->getBirthDate();
-		if (holder.second->isFemale())
-			emperor.female = true;
-		emperor.name = holder.second->getName();
-		emperor.dynasty = holder.second->getDynasty().second->getName();
-		emperor.adm = std::min((holder.second->getSkills().stewardship + holder.second->getSkills().learning) / 3 + 1, 6);
-		emperor.dip = std::min((holder.second->getSkills().diplomacy + holder.second->getSkills().intrigue) / 3 + 1, 6);
-		emperor.mil = std::min((holder.second->getSkills().martial + holder.second->getSkills().learning) / 3 + 1, 6);
-		std::string baseReligion;
-		if (!holder.second->getReligion().empty())
-			baseReligion = holder.second->getReligion();
-		if (!baseReligion.empty())
-		{
-			const auto& religionMatch = religionMapper.getEu4ReligionForCk2Religion(baseReligion);
-			if (religionMatch)
-				emperor.religion = *religionMatch;
-			else
-				Log(LogLevel::Warning) << "Celestial emperor has no religion from: " << baseReligion;
-		}
-		else
-			Log(LogLevel::Warning) << "Celestial emperor could not determine base religion!";
-		std::string baseCulture;
-		if (!holder.second->getCulture().empty())
-			baseCulture = holder.second->getCulture();
-		if (!baseCulture.empty())
-		{
-			const auto& cultureMatch = cultureMapper.cultureMatch(baseCulture, emperor.religion, 0, ourChinaTag);
-			if (cultureMatch)
-				emperor.culture = *cultureMatch;
-			else
-				Log(LogLevel::Warning) << "Celestial emperor has no culture from: " << baseCulture;
-		}
-		else
-			Log(LogLevel::Warning) << "Celestial emperor could not determine base culture!";
-		emperor.isSet = true;
-		auto actualConversionDate = sourceWorld.getConversionDate();
-		if (startDateOption == Configuration::STARTDATE::EU)
-			actualConversionDate = date(1444, 11, 11);
-		ourChina->setConversionDate(actualConversionDate);
-		ourChina->clearHistoryLessons();
-		if (!emperor.culture.empty())
-			ourChina->addAcceptedCulture(emperor.culture);
-		ourChina->setMonarch(emperor);
-	}
-	else
-	{
-		Log(LogLevel::Warning) << ">< Celestial emperor has lacking definitions!";
+	if (!setCelestialEmperor(sourceWorld, startDateOption, ourChina))
 		return;
-	}
-
-	// A standalone support for Chinese Caliphates Mod begins here. We import variables from sourceworks defining
-	// weights of religions in china (sunni = 40.0, christian = 100.0), and for a total weight of 400 we distribute
-	// these religions across chinese provinces. We only do so for offmap provinces as western protectorate provinces
-	// may have had their religion already changed.
-
-	auto chineseReligions = sourceWorld.getVars().getChineseReligions();
-	if (chineseReligions)
-	{
-		const auto provinceNum = static_cast<int>(provinceMapper->getOffmapChineseProvinces().size());
-		const auto provinceWeight = 400.0 / provinceNum; // religious weight of an individual province.
-
-		for (const auto& chineseProvince: provinceMapper->getOffmapChineseProvinces())
-		{
-			const auto provinceItr = provinces.find(chineseProvince);
-			if (provinceItr == provinces.end())
-			{
-				continue;
-			}
-			bool provinceSet = false;
-			for (const auto& religiousInfluence: *chineseReligions)
-			{
-				if (religiousInfluence.second > provinceWeight)
-				{
-					if (religiousInfluence.second == 0.0)
-						continue;
-					// is this a valid religion?
-					const auto& targetReligion = religionMapper.getEu4ReligionForCk2Religion(religiousInfluence.first);
-					if (!targetReligion)
-					{
-						(*chineseReligions)[religiousInfluence.first] = 0;
-						continue;
-					}
-					provinceItr->second->setReligion(*targetReligion);
-					(*chineseReligions)[religiousInfluence.first] -= provinceWeight;
-					if ((*chineseReligions)[religiousInfluence.first] < provinceWeight)
-						(*chineseReligions)[religiousInfluence.first] = 0;
-					provinceSet = true;
-					break;
-				}
-			}
-			if (!provinceSet)
-				break; // We're done.
-		}
-	}
-
+	distributeChineseReligions(sourceWorld);
 	Log(LogLevel::Info) << "<> China successfully Invaded";
 }
 
@@ -1657,6 +1621,7 @@ void EU4::World::importCK2Country(const std::pair<std::string, std::shared_ptr<C
 			 *provinceMapper,
 			 colorScraper,
 			 localizationMapper,
+			 dynasticNamesMapper,
 			 rulerPersonalitiesMapper,
 			 startDateOption,
 			 sourceWorld.getConversionDate());
@@ -1674,6 +1639,7 @@ void EU4::World::importCK2Country(const std::pair<std::string, std::shared_ptr<C
 			 *provinceMapper,
 			 colorScraper,
 			 localizationMapper,
+			 dynasticNamesMapper,
 			 rulerPersonalitiesMapper,
 			 startDateOption,
 			 sourceWorld.getConversionDate());
@@ -1732,14 +1698,20 @@ void EU4::World::importCK2Provinces(const CK2::World& sourceWorld)
 	Log(LogLevel::Info) << ">> " << sourceWorld.getProvinces().size() << " CK2 provinces imported into " << counter << " EU4 provinces.";
 }
 
-void EU4::World::assignAllCountryReforms()
+void EU4::World::assignAllCountryReforms(const Configuration& theConfiguration)
 {
-	for (const auto& country: countries)
-	{
-		if (country.second->getTitle().first.empty() || !country.second->getGovernmentReforms().empty())
-			continue;
-		country.second->assignReforms(regionMapper);
-	}
+	Log(LogLevel::Info) << "-> Assigning government reforms";
+	// Reform rules ask about EU4 religion and culture groups. The converter's own files override vanilla.
+	mappers::GroupScraper religionGroups;
+	religionGroups.loadFolder(theConfiguration.getEU4Path() / "common/religions");
+	religionGroups.loadFolder("blankMod/output/common/religions");
+	mappers::GroupScraper cultureGroups;
+	cultureGroups.loadFolder(theConfiguration.getEU4Path() / "common/cultures");
+	cultureGroups.loadFolder("blankMod/output/common/cultures");
+
+	for (const auto& country: countries | std::views::values)
+		if (!country->getTitle().first.empty())
+			country->assignReforms(reformMapper, regionMapper, religionGroups, cultureGroups);
 }
 
 void EU4::World::importVanillaCountries(const std::filesystem::path& eu4Path, bool invasion)

@@ -17,6 +17,10 @@ class CultureMapper;
 class ColorScraper;
 class ProvinceMapper;
 class RulerPersonalitiesMapper;
+class ReformMapper;
+class DynasticNamesMapper;
+class GroupScraper;
+struct ReformContext;
 } // namespace mappers
 
 namespace EU4
@@ -37,6 +41,7 @@ class Country
 		 const mappers::ProvinceMapper& provinceMapper,
 		 const mappers::ColorScraper& colorScraper,
 		 const mappers::LocalizationMapper& localizationMapper,
+		 const mappers::DynasticNamesMapper& dynasticNamesMapper,
 		 const mappers::RulerPersonalitiesMapper& rulerPersonalitiesMapper,
 		 Configuration::STARTDATE startDateOption,
 		 date theConversionDate);
@@ -103,11 +108,32 @@ class Country
 	void correctRoyaltyToBuddhism();
 	void setMercantilism(int mercantilism) { details.mercantilism = mercantilism; }
 
-	void assignReforms(const std::shared_ptr<mappers::RegionMapper>& regionMapper);
+	void assignReforms(const mappers::ReformMapper& reformMapper,
+		 const std::shared_ptr<mappers::RegionMapper>& regionMapper,
+		 const mappers::GroupScraper& religionGroups,
+		 const mappers::GroupScraper& cultureGroups);
 
 	friend std::ostream& operator<<(std::ostream& output, const Country& versionParser);
 
   private:
+	void initializeGovernment(const mappers::GovernmentsMapper& governmentsMapper);
+	void initializeFaithAndCulture(const mappers::ReligionMapper& religionMapper,
+		 const mappers::CultureMapper& cultureMapper,
+		 const mappers::ProvinceMapper& provinceMapper);
+	void resetHistoryDetails();
+	void initializeCommons(const mappers::CultureMapper& cultureMapper, const mappers::ColorScraper& colorScraper);
+	void initializeMonarchNames();
+	void initializeMisc();
+	[[nodiscard]] std::string getHolderDynastyName() const;
+	bool setNameLocalization(const mappers::LocalizationMapper& localizationMapper, const mappers::DynasticNamesMapper& dynasticNamesMapper);
+	bool setAdjectiveLocalization(const mappers::LocalizationMapper& localizationMapper, const mappers::DynasticNamesMapper& dynasticNamesMapper);
+	void setIdeaLocalizations();
+
+	[[nodiscard]] std::string findMajorityReligion() const;
+	[[nodiscard]] mappers::ReformContext buildReformContext(const std::shared_ptr<mappers::RegionMapper>& regionMapper,
+		 const mappers::GroupScraper& religionGroups,
+		 const mappers::GroupScraper& cultureGroups) const;
+
 	[[nodiscard]] date normalizeDate(const date& incomingDate,
 		 Configuration::STARTDATE startDateOption,
 		 const date& theConversionDate) const; // Uses bookmark date to shift dates if required.

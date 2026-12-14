@@ -1,6 +1,18 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
+    <Filter Include="Mappers\WonderTypesMapper">
+      <UniqueIdentifier>{61159455-7eb6-4281-923a-40caf8639977}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Mappers\DynasticNamesMapper">
+      <UniqueIdentifier>{6a451532-cec3-498a-9c4c-58136b30308f}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Mappers\GroupScraper">
+      <UniqueIdentifier>{ef15d8e6-89cd-4a12-a234-8c608c2765bc}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Mappers\ReformMapper">
+      <UniqueIdentifier>{abf7aaf5-c6cc-4b48-b835-d9f736c44e39}</UniqueIdentifier>
+    </Filter>
     <Filter Include="CK2World">
       <UniqueIdentifier>{3942caae-8c02-4479-adf8-1f28a74274db}</UniqueIdentifier>
     </Filter>
@@ -114,6 +126,24 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\CK2ToEU4\Source\Mappers\WonderTypesMapper\WonderTypesMapping.cpp">
+      <Filter>Mappers\WonderTypesMapper</Filter>
+    </ClCompile>
+    <ClCompile Include="..\CK2ToEU4\Source\Mappers\WonderTypesMapper\WonderTypesMapper.cpp">
+      <Filter>Mappers\WonderTypesMapper</Filter>
+    </ClCompile>
+    <ClCompile Include="..\CK2ToEU4\Source\Mappers\DynasticNamesMapper\DynasticNamesMapper.cpp">
+      <Filter>Mappers\DynasticNamesMapper</Filter>
+    </ClCompile>
+    <ClCompile Include="..\CK2ToEU4\Source\Mappers\GroupScraper\GroupScraper.cpp">
+      <Filter>Mappers\GroupScraper</Filter>
+    </ClCompile>
+    <ClCompile Include="..\CK2ToEU4\Source\Mappers\ReformMapper\ReformMapping.cpp">
+      <Filter>Mappers\ReformMapper</Filter>
+    </ClCompile>
+    <ClCompile Include="..\CK2ToEU4\Source\Mappers\ReformMapper\ReformMapper.cpp">
+      <Filter>Mappers\ReformMapper</Filter>
+    </ClCompile>
     <ClCompile Include="..\CK2ToEU4\Source\CK2World\World.cpp">
       <Filter>CK2World</Filter>
     </ClCompile>
@@ -356,6 +386,24 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\CK2ToEU4\Source\Mappers\WonderTypesMapper\WonderTypesMapping.h">
+      <Filter>Mappers\WonderTypesMapper</Filter>
+    </ClInclude>
+    <ClInclude Include="..\CK2ToEU4\Source\Mappers\WonderTypesMapper\WonderTypesMapper.h">
+      <Filter>Mappers\WonderTypesMapper</Filter>
+    </ClInclude>
+    <ClInclude Include="..\CK2ToEU4\Source\Mappers\DynasticNamesMapper\DynasticNamesMapper.h">
+      <Filter>Mappers\DynasticNamesMapper</Filter>
+    </ClInclude>
+    <ClInclude Include="..\CK2ToEU4\Source\Mappers\GroupScraper\GroupScraper.h">
+      <Filter>Mappers\GroupScraper</Filter>
+    </ClInclude>
+    <ClInclude Include="..\CK2ToEU4\Source\Mappers\ReformMapper\ReformMapping.h">
+      <Filter>Mappers\ReformMapper</Filter>
+    </ClInclude>
+    <ClInclude Include="..\CK2ToEU4\Source\Mappers\ReformMapper\ReformMapper.h">
+      <Filter>Mappers\ReformMapper</Filter>
+    </ClInclude>
     <ClInclude Include="..\CK2ToEU4\Source\CK2World\World.h">
       <Filter>CK2World</Filter>
     </ClInclude>

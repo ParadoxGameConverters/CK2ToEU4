@@ -5,10 +5,13 @@
 #include "../Mappers/ColorScraper/ColorScraper.h"
 #include "../Mappers/CultureMapper/CultureMapper.h"
 #include "../Mappers/DevWeightsMapper/DevWeightsMapper.h"
+#include "../Mappers/DynasticNamesMapper/DynasticNamesMapper.h"
 #include "../Mappers/GovernmentsMapper/GovernmentsMapper.h"
+#include "../Mappers/GroupScraper/GroupScraper.h"
 #include "../Mappers/LocalizationMapper/LocalizationMapper.h"
 #include "../Mappers/PrimaryTagMapper/PrimaryTagMapper.h"
 #include "../Mappers/ProvinceMapper/ProvinceMapper.h"
+#include "../Mappers/ReformMapper/ReformMapper.h"
 #include "../Mappers/RegionMapper/RegionMapper.h"
 #include "../Mappers/ReligionMapper/ReligionMapper.h"
 #include "../Mappers/RulerPersonalitiesMapper/RulerPersonalitiesMapper.h"
@@ -73,12 +76,17 @@ class World
 	void distributeForts();
 	void verifyCapitals();
 	void adjustChina(const CK2::World& sourceWorld, const Configuration::STARTDATE& startDateOption);
+	void mergeMongolia();
+	[[nodiscard]] std::optional<std::string> findChinaTag(const CK2::World& sourceWorld);
+	void absorbWesternProtectorate(const std::string& chinaTag);
+	bool setCelestialEmperor(const CK2::World& sourceWorld, const Configuration::STARTDATE& startDateOption, const std::shared_ptr<Country>& china);
+	void distributeChineseReligions(const CK2::World& sourceWorld);
 	void fixTengri();
 	void siberianQuestion(const Configuration& theConfiguration);
 	void distributeClaims(const Configuration& theConfiguration);
 	void distributeDeadCores();
 	void scrapeColors(const Configuration& theConfiguration, const CK2::World& sourceWorld);
-	void assignAllCountryReforms();
+	void assignAllCountryReforms(const Configuration& theConfiguration);
 	void africaQuestion();
 	void indianQuestion();
 	void fixDuplicateNames();
@@ -104,7 +112,9 @@ class World
 	mappers::ReligionMapper religionMapper;
 	mappers::CultureMapper cultureMapper;
 	mappers::GovernmentsMapper governmentsMapper;
+	mappers::ReformMapper reformMapper;
 	mappers::LocalizationMapper localizationMapper;
+	mappers::DynasticNamesMapper dynasticNamesMapper;
 	mappers::RulerPersonalitiesMapper rulerPersonalitiesMapper;
 	mappers::PrimaryTagMapper primaryTagMapper;
 	mappers::DevWeightsMapper devWeightsMapper;

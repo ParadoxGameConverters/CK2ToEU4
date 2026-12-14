@@ -1,0 +1,20 @@
+# Kingdoms and empires ruled by these cultures are named after their ruling dynasty (Ottomans, Timurids), if they are monarchies.
+# Titles listed in excluded_titles keep their own name.
+# The adjective follows the dynasty for any government (Seljuk Persia), except for titles in excluded_adjective_titles.
+
+cultures = {
+	turkmeni khazak uzbehk turkish karluk khitan tuareg
+	frencharab andalucian hejazi_culture gulf_arabic mahri_culture al_iraqiya_arabic omani_culture yemeni_culture bedouin_arabic
+	algerian moroccan tunisian berber maghreb_arabic al_suryah_arabic levantine_arabic al_misr_arabic egyptian_arabic andalusian_arabic
+	azerbaijani khorasani mazandarani luri tajik persian kurdish afghani afghan baluchi baloch
+	bihari kochi bengali oriya assamese pahari kanauji vindhyan avadhi hindustani saurashtri gujarati gujurati kashmiri panjabi malvi rajput sindhi marathi
+	sinhala malayalam tamil telegu telugu kannada
+}
+
+excluded_titles = {
+	k_rum k_israel e_india e_il-khanate e_persia e_mali k_mali k_ghana k_songhay e_hre e_rome e_byzantium
+}
+
+excluded_adjective_titles = {
+	k_rum k_israel e_india
+}

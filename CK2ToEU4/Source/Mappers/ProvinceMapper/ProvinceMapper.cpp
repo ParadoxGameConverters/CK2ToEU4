@@ -66,6 +66,10 @@ void mappers::ProvinceMapper::registerOffmapKeys()
 		const auto& provList = theList.getInts();
 		offmapChineseProvinces.insert(provList.begin(), provList.end());
 	});
+	registerKeyword("mongol_empire_cores", [this](std::istream& theStream) {
+		const auto& provList = commonItems::intList(theStream).getInts();
+		mongolEmpireCores.insert(provList.begin(), provList.end());
+	});
 	registerRegex(commonItems::catchallRegex, commonItems::ignoreItem);
 }
 

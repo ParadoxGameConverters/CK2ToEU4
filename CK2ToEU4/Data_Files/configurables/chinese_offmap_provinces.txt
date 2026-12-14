@@ -108,3 +108,6 @@ chinese_offmap_provinces = {
 	704 # Ningyuan
 	726 # Shenyang
 }
+
+## When the Mongol Empire takes over a separate Mongolia (KHA) it also gets cores on these provinces in China and Manchuria.
+mongol_empire_cores = { 4674 722 4675 4672 702 701 4223 }
